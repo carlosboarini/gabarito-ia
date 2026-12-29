@@ -20,3 +20,8 @@
 # AndroidX CameraX
 -keep class androidx.camera.** { *; }
 -dontwarn androidx.camera.**
+
+# Optional Flutter Play Core deferred components (not used by Gabarito IA)
+-dontwarn com.google.android.play.core.splitcompat.**
+-dontwarn com.google.android.play.core.splitinstall.**
+-dontwarn com.google.android.play.core.tasks.**
