@@ -142,7 +142,7 @@
         },
         "quietZoneMm": {
           "type": "number",
-          "minimum": 2.5,
+          "minimum": 1.5,
           "maximum": 8.0,
           "description": "Margem branca obrigatória ao redor de cada marcador ArUco."
         }
@@ -154,7 +154,8 @@
       "required": ["enabled", "errorCorrection", "payloadFormat", "sizeMm", "position"],
       "properties": {
         "enabled": {
-          "const": true
+          "type": "boolean",
+          "default": true
         },
         "errorCorrection": {
           "type": "string",
@@ -195,6 +196,14 @@
         "fields"
       ],
       "properties": {
+        "style": {
+          "type": "string",
+          "enum": ["classic", "school_table"],
+          "default": "classic"
+        },
+        "subjectLabel": {
+          "type": ["string", "null"]
+        },
         "showLogo": { "type": "boolean" },
         "showSchoolName": { "type": "boolean" },
         "showTitle": { "type": "boolean" },

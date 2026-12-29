@@ -40,6 +40,7 @@ class PlacedQuestionRow {
     required this.labelXMm,
     required this.labelYMm,
     required this.bubbles,
+    this.rowIndexInColumn = 0,
   });
 
   final String sectionId;
@@ -47,6 +48,7 @@ class PlacedQuestionRow {
   final double labelXMm;
   final double labelYMm;
   final List<PlacedBubble> bubbles;
+  final int rowIndexInColumn;
 }
 
 class PlacedSectionHeader {
@@ -135,6 +137,12 @@ class LayoutCalculationResult {
     required this.computedLayout,
     required this.warnings,
     required this.effectiveFiducialSizeMm,
+    this.tableRectMm,
+    this.tableBannerHeightMm = 0.0,
+    this.tableSubHeaderHeightMm = 0.0,
+    this.tableLabelColWidthMm = 0.0,
+    this.tableRowPitchMm = 0.0,
+    this.tableRowsPerColumn = 0,
   });
 
   final double pageWidthMm;
@@ -162,6 +170,14 @@ class LayoutCalculationResult {
   /// Tamanho efetivo (em mm) dos marcadores ArUco após clamp do modo compacto.
   final double effectiveFiducialSizeMm;
 
+  /// Metadados geométricos quando `spec.header.isSchoolTable == true`.
+  final MmRect? tableRectMm;
+  final double tableBannerHeightMm;
+  final double tableSubHeaderHeightMm;
+  final double tableLabelColWidthMm;
+  final double tableRowPitchMm;
+  final int tableRowsPerColumn;
+
   /// Centros dos 4 ArUco no sistema do cartão.
   double get tlCenterX => fiducialBox.x;
   double get tlCenterY => fiducialBox.y;
@@ -182,27 +198,33 @@ class LayoutCalculator {
 
   static LayoutCalculationResult calculate(TemplateSpec spec) {
     final isCompact = spec.page.isCompact;
+    final isSchoolTable = spec.header.isSchoolTable;
+    final hasQr = spec.qr.enabled;
     final tight = isCompact || spec.page.tightFiducials;
     final compact = isCompact || spec.header.compact || spec.page.cardsPerPage >= 2;
 
     // 1. Métricas de fiduciais ArUco, QR, cabeçalho e bolhas.
     final fSize = isCompact
-        ? math.min(spec.fiducials.sizeMm, 7.0)
+        ? math.min(spec.fiducials.sizeMm, isSchoolTable ? 6.0 : 7.0)
         : spec.fiducials.sizeMm;
     final fQuiet = isCompact
-        ? math.max(1.8, math.min(spec.fiducials.quietZoneMm, 2.2))
+        ? math.max(isSchoolTable ? 1.6 : 1.8, math.min(spec.fiducials.quietZoneMm, 2.2))
         : spec.fiducials.quietZoneMm;
     final fInset = fQuiet + fSize / 2.0;
 
-    final innerPadX = fSize / 2.0 + (tight ? 1.8 : math.max(2.0, fQuiet * 0.8));
-    final innerPadY = fSize / 2.0 + (tight ? 1.8 : math.max(2.0, fQuiet * 0.8));
+    final innerPadX = fSize / 2.0 +
+        (tight ? (isSchoolTable ? 1.6 : 1.8) : math.max(2.0, fQuiet * 0.8));
+    final innerPadY = fSize / 2.0 +
+        (tight ? (isSchoolTable ? 1.6 : 1.8) : math.max(2.0, fQuiet * 0.8));
 
-    final qrSize = isCompact
-        ? math.max(14.0, math.min(spec.qr.sizeMm, 15.5))
-        : math.min(spec.qr.sizeMm, spec.page.cardsPerPage == 4 ? 15.0 : 22.0);
-    final qrQuiet = isCompact
-        ? math.min(spec.qr.quietZoneMm, 1.5)
-        : spec.qr.quietZoneMm;
+    final qrSize = hasQr
+        ? (isCompact
+            ? math.max(14.0, math.min(spec.qr.sizeMm, 15.5))
+            : math.min(spec.qr.sizeMm, spec.page.cardsPerPage == 4 ? 15.0 : 22.0))
+        : 0.0;
+    final qrQuiet = hasQr
+        ? (isCompact ? math.min(spec.qr.quietZoneMm, 1.5) : spec.qr.quietZoneMm)
+        : 0.0;
 
     final hasHeaderText = spec.header.showSchoolName || spec.header.showTitle;
     final minHeaderH = isCompact
@@ -216,16 +238,25 @@ class LayoutCalculator {
             ? 6.0
             : (spec.header.fields.length >= 2 ? 3.5 : 0.0));
     final instrH = spec.header.showInstructions ? (compact ? 3.2 : 5.5) : 0.0;
-    final headerH = math.max(
-      qrSize + (isCompact ? 0.6 : qrQuiet * 0.5),
-      minHeaderH + extraFieldH + instrH,
-    );
-    final bodyGap = isCompact ? 1.5 : (compact ? 2.2 : 3.8);
+    final tableBannerH = isSchoolTable
+        ? (hasQr ? math.max(6.8, qrSize + 0.6) : 6.8)
+        : 0.0;
+    final headerH = isSchoolTable
+        ? tableBannerH
+        : (hasQr
+            ? math.max(
+                qrSize + (isCompact ? 0.6 : qrQuiet * 0.5),
+                minHeaderH + extraFieldH + instrH,
+              )
+            : minHeaderH + extraFieldH + instrH);
+    final bodyGap = isSchoolTable ? 0.0 : (isCompact ? 1.5 : (compact ? 2.2 : 3.8));
 
     final bubbleD = spec.bubbleStyle.diameterMm;
     final bubbleR = bubbleD / 2.0;
     final hGap = spec.bubbleStyle.minHorizontalGapMm;
     final vGap = spec.bubbleStyle.minVerticalGapMm;
+    final effHGap = isSchoolTable ? math.max(hGap, 1.8) : hGap;
+    final effVGap = isSchoolTable ? math.max(vGap, 2.0) : vGap;
     final isOval = spec.bubbleStyle.shape == BubbleShape.oval;
     final bubbleDrawW = isOval ? bubbleD * 1.2 : bubbleD;
 
@@ -242,8 +273,8 @@ class LayoutCalculator {
     final rollDigits = (spec.studentId.rollDigits ?? 2).clamp(1, 6);
 
     if (hasRoll) {
-      rollColPitch = bubbleDrawW + math.max(0.8, hGap * 0.75);
-      rollRowPitch = bubbleD + math.max(0.8, vGap * 0.75);
+      rollColPitch = bubbleDrawW + math.max(0.8, effHGap * 0.75);
+      rollRowPitch = bubbleD + math.max(0.8, effVGap * 0.75);
       rollW = rollDigits * rollColPitch + 6.5;
       rollHeaderH = compact ? 5.5 : 7.5;
       rollH = rollHeaderH + 10 * rollRowPitch + 2.0;
@@ -259,15 +290,20 @@ class LayoutCalculator {
     final discursiveSections =
         spec.sections.where((s) => s.type == SectionType.discursiveScore).toList();
 
-    final colGapMm = isCompact ? 2.2 : (spec.page.cardsPerPage == 4 ? 2.5 : 3.2);
-    final labelAreaW = isCompact ? 4.8 : (spec.page.cardsPerPage == 4 ? 5.2 : 5.6);
-    final rowPitch = bubbleD + vGap;
-    final optPitch = bubbleDrawW + hGap;
-    final sectionTitleH = compact ? 4.8 : 5.8;
-    final optionHeaderH =
-        spec.bubbleStyle.labelPlacement == BubbleLabelPlacement.columnHeader
+    final colGapMm = isSchoolTable
+        ? 0.0
+        : (isCompact ? 2.2 : (spec.page.cardsPerPage == 4 ? 2.5 : 3.2));
+    final labelAreaW = isSchoolTable
+        ? 12.0
+        : (isCompact ? 4.8 : (spec.page.cardsPerPage == 4 ? 5.2 : 5.6));
+    final rowPitch = bubbleD + effVGap;
+    final optPitch = bubbleDrawW + effHGap;
+    final sectionTitleH = isSchoolTable ? 0.0 : (compact ? 4.8 : 5.8);
+    final optionHeaderH = isSchoolTable
+        ? 5.4
+        : (spec.bubbleStyle.labelPlacement == BubbleLabelPlacement.columnHeader
             ? (compact ? 3.5 : 4.2)
-            : 0.0;
+            : 0.0);
 
     final totalObjCols = objectiveSections.fold<int>(
       0,
@@ -277,13 +313,17 @@ class LayoutCalculator {
 
     var exactObjW = 0.0;
     var maxObjH = 0.0;
+    var maxRowsPerCol = 0;
     final secNeededColWidths = <String, double>{};
     for (final section in objectiveSections) {
       final secCols = section.columns.clamp(1, 4);
       final qCount = section.questionCount ?? 0;
       final options = section.options ?? const ['A', 'B', 'C', 'D', 'E'];
       final perCol = (qCount / secCols).ceil();
-      final neededColW = labelAreaW + options.length * optPitch - hGap + 1.0;
+      maxRowsPerCol = math.max(maxRowsPerCol, perCol);
+      final neededColW = isSchoolTable
+          ? labelAreaW + 2.0 + options.length * optPitch - effHGap + 2.0
+          : labelAreaW + options.length * optPitch - effHGap + 1.0;
       final neededColH = sectionTitleH + optionHeaderH + perCol * rowPitch;
       secNeededColWidths[section.id] = neededColW;
       exactObjW += secCols * neededColW;
@@ -302,13 +342,15 @@ class LayoutCalculator {
       final decCount = cfg.decimalValues.length;
       final neededDiscW = 14.0 + math.max(intCount, decCount) * optPitch;
       maxDiscW = math.max(maxDiscW, neededDiscW);
-      discursiveTotalH += (bubbleD + vGap) * 2 + 10.5;
+      discursiveTotalH += (bubbleD + effVGap) * 2 + 10.5;
     }
     if (discursiveSections.isNotEmpty) {
       discursiveTotalH += 2.0;
     }
 
-    final minHeaderInnerW = qrSize + qrQuiet + (hasHeaderText ? 20.0 : 4.0);
+    final minHeaderInnerW = hasQr
+        ? (qrSize + qrQuiet + (hasHeaderText ? 20.0 : 4.0))
+        : (isSchoolTable ? 36.0 : (hasHeaderText ? 24.0 : 12.0));
     final contentGridW = math.max(exactObjW, maxDiscW);
     final tightInnerW = math.max(
       minHeaderInnerW,
@@ -410,17 +452,21 @@ class LayoutCalculator {
     final innerBottom = fiducialBox.bottom - innerPadY;
     final innerW = innerRight - innerLeft;
 
-    // QR Code posicionado no canto superior direito ou esquerdo dentro do miolo.
+    // QR Code posicionado no canto superior direito ou esquerdo dentro do miolo (quando habilitado).
     final qrLeft = spec.qr.position == 'topLeft'
         ? innerLeft
         : innerRight - qrSize;
-    final qrRect = MmRect(x: qrLeft, y: innerTop, w: qrSize, h: qrSize);
+    final qrRect = hasQr
+        ? MmRect(x: qrLeft, y: innerTop, w: qrSize, h: qrSize)
+        : MmRect(x: innerRight, y: innerTop, w: 0.0, h: 0.0);
 
-    // Cabeçalho ao lado do QR Code.
-    final headerX = spec.qr.position == 'topLeft'
+    // Cabeçalho ao lado do QR Code (ou largura total quando QR desabilitado).
+    final headerX = (hasQr && spec.qr.position == 'topLeft')
         ? qrRect.right + qrQuiet + 2.0
         : innerLeft;
-    final headerW = math.max(12.0, innerW - qrSize - qrQuiet - 2.0);
+    final headerW = hasQr
+        ? math.max(12.0, innerW - qrSize - qrQuiet - 2.0)
+        : innerW;
     final headerRect = MmRect(x: headerX, y: innerTop, w: headerW, h: headerH);
 
     final bodyTop = innerTop + headerH + bodyGap;
@@ -489,7 +535,9 @@ class LayoutCalculator {
       final options = section.options ?? const ['A', 'B', 'C', 'D', 'E'];
       final perCol = (qCount / secCols).ceil();
       final neededColW = secNeededColWidths[section.id]!;
-      final colW = packExactCols ? neededColW : uniformColW;
+      final colW = isSchoolTable && !packExactCols
+          ? uniformColW
+          : (packExactCols ? neededColW : uniformColW);
 
       if (!packExactCols && neededColW > colW) {
         maxOverflowMm = math.max(maxOverflowMm, neededColW - colW);
@@ -502,7 +550,9 @@ class LayoutCalculator {
 
       for (var c = 0; c < secCols; c++) {
         final colX = cursorX;
-        final firstOptCenter = colX + labelAreaW + bubbleDrawW / 2.0;
+        final firstOptCenter = isSchoolTable
+            ? colX + labelAreaW + 2.0 + bubbleDrawW / 2.0
+            : colX + labelAreaW + bubbleDrawW / 2.0;
         final optCenters = [
           for (var o = 0; o < options.length; o++)
             firstOptCenter + o * optPitch,
@@ -515,8 +565,9 @@ class LayoutCalculator {
             xMm: colX,
             yMm: bodyTop,
             widthMm: colW,
-            showOptionHeaders:
-                spec.bubbleStyle.labelPlacement == BubbleLabelPlacement.columnHeader,
+            showOptionHeaders: isSchoolTable ||
+                spec.bubbleStyle.labelPlacement ==
+                    BubbleLabelPlacement.columnHeader,
             options: options,
             optionCentersXMm: optCenters,
           ),
@@ -527,9 +578,19 @@ class LayoutCalculator {
         for (var i = qStartIdx; i < qEndIdx; i++) {
           final rowInCol = i - qStartIdx;
           final qNum = startQ + i;
-          final cy =
-              bodyTop + sectionTitleH + optionHeaderH + rowInCol * rowPitch + bubbleR;
-          maxObjBottom = math.max(maxObjBottom, cy + bubbleR);
+          final cy = isSchoolTable
+              ? bodyTop + optionHeaderH + rowInCol * rowPitch + rowPitch / 2.0
+              : bodyTop +
+                  sectionTitleH +
+                  optionHeaderH +
+                  rowInCol * rowPitch +
+                  bubbleR;
+          maxObjBottom = math.max(
+            maxObjBottom,
+            isSchoolTable
+                ? bodyTop + optionHeaderH + perCol * rowPitch
+                : cy + bubbleR,
+          );
 
           final bubbles = <PlacedBubble>[];
           for (var o = 0; o < options.length; o++) {
@@ -550,6 +611,7 @@ class LayoutCalculator {
               labelXMm: colX,
               labelYMm: cy,
               bubbles: bubbles,
+              rowIndexInColumn: rowInCol,
             ),
           );
         }
@@ -557,6 +619,22 @@ class LayoutCalculator {
         cursorX += colW + colGapMm;
       }
     }
+
+    final tableW = packExactCols
+        ? math.max(exactObjW, cursorX - gridLeft - colGapMm)
+        : gridW;
+    final tableRect = isSchoolTable && objectiveSections.isNotEmpty
+        ? MmRect(
+            x: gridLeft,
+            y: innerTop,
+            w: tableW,
+            h: headerH + optionHeaderH + maxRowsPerCol * rowPitch,
+          )
+        : null;
+    final effectiveHeaderRect =
+        (isSchoolTable && !hasQr && tableRect != null)
+            ? MmRect(x: tableRect.x, y: innerTop, w: tableRect.w, h: headerH)
+            : headerRect;
 
     // Posiciona blocos de nota discursiva logo abaixo das questões/matrícula no modo tight.
     final contentBottomY = math.max(
@@ -685,7 +763,7 @@ class LayoutCalculator {
       cardSlots: slots,
       fiducialBox: fiducialBox,
       qrRectMm: qrRect,
-      headerRectMm: headerRect,
+      headerRectMm: effectiveHeaderRect,
       contentTopMm: bodyTop,
       sectionHeaders: sectionHeaders,
       questionRows: questionRows,
@@ -698,6 +776,12 @@ class LayoutCalculator {
       computedLayout: computed,
       warnings: warnings,
       effectiveFiducialSizeMm: fSize,
+      tableRectMm: tableRect,
+      tableBannerHeightMm: tableBannerH,
+      tableSubHeaderHeightMm: isSchoolTable ? optionHeaderH : 0.0,
+      tableLabelColWidthMm: isSchoolTable ? labelAreaW : 0.0,
+      tableRowPitchMm: isSchoolTable ? rowPitch : 0.0,
+      tableRowsPerColumn: isSchoolTable ? maxRowsPerCol : 0,
     );
   }
 

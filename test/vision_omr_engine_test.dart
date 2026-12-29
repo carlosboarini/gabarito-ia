@@ -241,6 +241,41 @@ void main() {
     }
   });
 
+  test('CV-TABLE: lê Tabela escolar (2 colunas e 1 coluna) sem QR com rotação 180°, perspectiva e sombra', () {
+    final table2 = loadPreset('preset_10q_tabela_escolar.json');
+    final table1 = table2.copyWith(
+      sections: [table2.sections.first.copyWith(columns: 1)],
+    );
+    final ans = {
+      for (var q = 1; q <= 10; q++) q: [['A', 'B', 'C', 'D', 'E'][(q + 1) % 5]],
+    };
+
+    for (final (label, spec) in [('2 colunas', table2), ('1 coluna', table1)]) {
+      expect(spec.qr.enabled, isFalse, reason: label);
+      final image = SyntheticSheetRenderer.render(
+        spec: spec,
+        filledAnswers: ans,
+        rotationDegrees: 180,
+        perspectiveTilt: 0.06,
+        diagonalShadowStrength: 0.40,
+        pxPerMm: 8.0,
+      );
+      final res = engine.processImage(
+        image: image,
+        spec: spec,
+        qrPayload: null,
+        includeRectifiedJpeg: false,
+      );
+
+      expect(res.markersDetected, 4, reason: label);
+      expect(res.qrPayload, isNull, reason: label);
+      for (final e in ans.entries) {
+        expect(res.answers[e.key]?.state, BubbleReadState.marked, reason: '$label Q${e.key}');
+        expect(res.answers[e.key]?.selected, e.value, reason: '$label Q${e.key}');
+      }
+    }
+  });
+
   test('detectQuickLock detecta 4 marcadores nítidos e rejeita frame em branco', () {
     final spec = loadPreset('preset_10q_4up_preprinted.json');
     final image = SyntheticSheetRenderer.render(

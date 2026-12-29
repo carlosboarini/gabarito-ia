@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
@@ -191,25 +192,34 @@ class PdfSheetGenerator {
             _arucoWidget(spec.fiducials.bottomLeftId,
                 layout.blCenterX - halfF, layout.blCenterY - halfF, fSize),
 
-            // QR Code compacto.
-            pw.Positioned(
-              left: layout.qrRectMm.x * _mm,
-              top: layout.qrRectMm.y * _mm,
-              child: pw.BarcodeWidget(
-                barcode: pw.Barcode.qrCode(
-                  errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium,
+            // QR Code compacto (opcional).
+            if (spec.qr.enabled)
+              pw.Positioned(
+                left: layout.qrRectMm.x * _mm,
+                top: layout.qrRectMm.y * _mm,
+                child: pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(
+                    errorCorrectLevel: pw.BarcodeQRCorrectionLevel.medium,
+                  ),
+                  data: qrData,
+                  width: layout.qrRectMm.w * _mm,
+                  height: layout.qrRectMm.h * _mm,
+                  drawText: false,
                 ),
-                data: qrData,
-                width: layout.qrRectMm.w * _mm,
-                height: layout.qrRectMm.h * _mm,
-                drawText: false,
               ),
-            ),
 
-            // Cabeçalho modular.
-            pw.Positioned(
-              left: layout.headerRectMm.x * _mm,
-              top: layout.headerRectMm.y * _mm,
+            if (spec.header.isSchoolTable && layout.tableRectMm != null)
+              ..._buildSchoolTableWidgets(
+                spec: spec,
+                layout: layout,
+                examTitle: examTitle,
+                subject: subject,
+              )
+            else ...[
+              // Cabeçalho modular.
+              pw.Positioned(
+                left: layout.headerRectMm.x * _mm,
+                top: layout.headerRectMm.y * _mm,
               child: pw.SizedBox(
                 width: layout.headerRectMm.w * _mm,
                 height: layout.headerRectMm.h * _mm,
@@ -320,13 +330,228 @@ class PdfSheetGenerator {
                 ),
             ],
 
-            // Blocos de nota discursiva (uso do professor).
-            for (final disc in layout.discursiveBlocks)
-              _buildDiscursiveBlock(spec, disc),
+              // Blocos de nota discursiva (uso do professor).
+              for (final disc in layout.discursiveBlocks)
+                _buildDiscursiveBlock(spec, disc),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  static List<pw.Widget> _buildSchoolTableWidgets({
+    required TemplateSpec spec,
+    required LayoutCalculationResult layout,
+    required String examTitle,
+    String? subject,
+  }) {
+    final tbl = layout.tableRectMm!;
+    final bannerTitle = (subject != null && subject.trim().isNotEmpty)
+        ? subject.trim()
+        : ((spec.header.subjectLabel?.trim().isNotEmpty ?? false)
+            ? spec.header.subjectLabel!.trim()
+            : (examTitle.trim().isNotEmpty
+                ? examTitle.trim()
+                : 'NOME DA DISCIPLINA'));
+
+    final bannerBg = PdfColor.fromInt(0xFFE7EEF6);
+    final zebraBg = PdfColor.fromInt(0xFFF4F7FB);
+    final borderColor = PdfColor.fromInt(0xFF9AA7B8);
+    final dividerColor = PdfColor.fromInt(0xFFC0CAD6);
+    final pillBlue = PdfColor.fromInt(0xFF2255C8);
+    final inkColor = PdfColor.fromInt(0xFF1E293B);
+
+    final bannerH = layout.tableBannerHeightMm;
+    final subH = layout.tableSubHeaderHeightMm;
+    final labelW = layout.tableLabelColWidthMm;
+    final rowPitch = layout.tableRowPitchMm;
+    final rowsCount = layout.tableRowsPerColumn;
+    final rowsStartY = layout.contentTopMm + subH;
+    final showBannerInline = !spec.qr.enabled;
+    final pillW = 7.4;
+    final pillH = math.min(4.2, rowPitch - 1.2);
+
+    return [
+      // Fundo, faixas zebra, divisórias e selos azuis da tabela.
+      pw.Positioned(
+        left: tbl.x * _mm,
+        top: tbl.y * _mm,
+        child: pw.CustomPaint(
+          size: PdfPoint(tbl.w * _mm, tbl.h * _mm),
+          painter: (canvas, size) {
+            final topY = size.y;
+            final bannerHpt = bannerH * _mm;
+            final rowsStartYpt = (tbl.h - (rowsStartY - tbl.y)) * _mm;
+            final rowPitchPt = rowPitch * _mm;
+
+            // Fundo branco base.
+            canvas
+              ..setFillColor(PdfColors.white)
+              ..drawRect(0, 0, size.x, size.y)
+              ..fillPath();
+
+            // Faixa do banner superior (altura do cabeçalho quando sem QR).
+            final bannerDrawW =
+                showBannerInline ? size.x : layout.headerRectMm.w * _mm;
+            final bannerDrawX =
+                showBannerInline ? 0.0 : (layout.headerRectMm.x - tbl.x) * _mm;
+            canvas
+              ..setFillColor(bannerBg)
+              ..drawRect(bannerDrawX, topY - bannerHpt, bannerDrawW, bannerHpt)
+              ..fillPath();
+
+            // Faixas alternadas (zebra).
+            for (var r = 0; r < rowsCount; r++) {
+              if (r.isOdd) {
+                final ryBot = rowsStartYpt - (r + 1) * rowPitchPt;
+                canvas
+                  ..setFillColor(zebraBg)
+                  ..drawRect(0, ryBot, size.x, rowPitchPt)
+                  ..fillPath();
+              }
+            }
+
+            // Linhas horizontais.
+            canvas
+              ..setStrokeColor(dividerColor)
+              ..setLineWidth(0.5);
+            canvas.drawLine(0, topY - bannerHpt, size.x, topY - bannerHpt);
+            canvas.drawLine(0, rowsStartYpt, size.x, rowsStartYpt);
+            for (var r = 1; r < rowsCount; r++) {
+              final ly = rowsStartYpt - r * rowPitchPt;
+              canvas.drawLine(0, ly, size.x, ly);
+            }
+            canvas.strokePath();
+
+            // Linhas verticais das colunas e divisória após QUESTÃO.
+            canvas
+              ..setStrokeColor(dividerColor)
+              ..setLineWidth(0.6);
+            for (var i = 0; i < layout.sectionHeaders.length; i++) {
+              final sh = layout.sectionHeaders[i];
+              if (i > 0) {
+                final vx = (sh.xMm - tbl.x) * _mm;
+                canvas.drawLine(vx, topY - bannerHpt, vx, 0);
+              }
+              final lx = (sh.xMm - tbl.x + labelW) * _mm;
+              canvas.drawLine(lx, topY - bannerHpt, lx, 0);
+            }
+            canvas.strokePath();
+
+            // Selos azuis arredondados das questões.
+            canvas.setFillColor(pillBlue);
+            for (final row in layout.questionRows) {
+              final pcx = (row.labelXMm - tbl.x + labelW / 2.0) * _mm;
+              final pcy = (tbl.h - (row.labelYMm - tbl.y)) * _mm;
+              canvas.drawRRect(
+                pcx - (pillW / 2) * _mm,
+                pcy - (pillH / 2) * _mm,
+                pillW * _mm,
+                pillH * _mm,
+                1.0 * _mm,
+                1.0 * _mm,
+              );
+            }
+            canvas.fillPath();
+
+            // Moldura externa da tabela.
+            canvas
+              ..setStrokeColor(borderColor)
+              ..setLineWidth(0.75)
+              ..drawRRect(0, 0, size.x, size.y, 1.4 * _mm, 1.4 * _mm)
+              ..strokePath();
+          },
+        ),
+      ),
+
+      // Título da disciplina no banner superior.
+      pw.Positioned(
+        left: layout.headerRectMm.x * _mm,
+        top: layout.headerRectMm.y * _mm,
+        child: pw.SizedBox(
+          width: layout.headerRectMm.w * _mm,
+          height: bannerH * _mm,
+          child: pw.Center(
+            child: pw.Text(
+              _pdfSafe(bannerTitle),
+              maxLines: 1,
+              style: pw.TextStyle(
+                fontSize: spec.qr.enabled ? 8.5 : 8.2,
+                fontStyle: pw.FontStyle.italic,
+                fontWeight: pw.FontWeight.bold,
+                color: inkColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+
+      // Cabeçalhos QUESTÃO | A B C D E por coluna.
+      for (final sh in layout.sectionHeaders) ...[
+        pw.Positioned(
+          left: sh.xMm * _mm,
+          top: sh.yMm * _mm,
+          child: pw.SizedBox(
+            width: labelW * _mm,
+            height: subH * _mm,
+            child: pw.Center(
+              child: pw.Text(
+                _pdfSafe('QUESTÃO'),
+                style: pw.TextStyle(
+                  fontSize: 5.4,
+                  fontWeight: pw.FontWeight.bold,
+                  color: inkColor,
+                ),
+              ),
+            ),
+          ),
+        ),
+        for (var i = 0; i < sh.options.length; i++)
+          pw.Positioned(
+            left: (sh.optionCentersXMm[i] - 2.0) * _mm,
+            top: sh.yMm * _mm,
+            child: pw.SizedBox(
+              width: 4.0 * _mm,
+              height: subH * _mm,
+              child: pw.Center(
+                child: pw.Text(
+                  sh.options[i],
+                  style: pw.TextStyle(
+                    fontSize: 5.8,
+                    fontWeight: pw.FontWeight.bold,
+                    color: inkColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+
+      // Números brancos sobre os selos azuis + bolhas com letra interna.
+      for (final row in layout.questionRows) ...[
+        pw.Positioned(
+          left: row.labelXMm * _mm,
+          top: (row.labelYMm - pillH / 2.0) * _mm,
+          child: pw.SizedBox(
+            width: labelW * _mm,
+            height: pillH * _mm,
+            child: pw.Center(
+              child: pw.Text(
+                row.questionNumber.toString().padLeft(2, '0'),
+                style: pw.TextStyle(
+                  fontSize: 6.2,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+        for (final b in row.bubbles)
+          _bubbleWidget(spec: spec, bubble: b, showLabelInside: true),
+      ],
+    ];
   }
 
   static pw.Widget _buildHeaderContent({

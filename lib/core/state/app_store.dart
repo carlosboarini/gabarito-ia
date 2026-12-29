@@ -120,6 +120,7 @@ class AppStore extends Notifier<AppState> {
     'schemas/examples/preset_20q_2up_misto_discursiva.json',
     'schemas/examples/preset_45q_1up_enem.json',
     'schemas/examples/preset_10q_compact_recorte.json',
+    'schemas/examples/preset_10q_tabela_escolar.json',
   ];
 
   @override

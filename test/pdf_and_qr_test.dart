@@ -86,6 +86,7 @@ void main() {
       'schemas/examples/preset_20q_2up_misto_discursiva.json',
       'schemas/examples/preset_45q_1up_enem.json',
       'schemas/examples/preset_10q_compact_recorte.json',
+      'schemas/examples/preset_10q_tabela_escolar.json',
     ];
 
     for (final path in paths) {
@@ -96,6 +97,7 @@ void main() {
         tplHash6: QrPayloadCodec.computeTemplateHash6(spec.toJsonString()),
         examTitle: 'Prova de Teste',
         schoolName: 'Escola Modelo',
+        subject: 'Matemática',
         className: '9º Ano B',
         preprintedStudents: students,
       );
@@ -103,5 +105,24 @@ void main() {
       final header = ascii.decode(bytes.sublist(0, 5));
       expect(header, '%PDF-');
     }
+
+    // Variante de 1 coluna da Tabela escolar.
+    final table2 = TemplateSpec.fromJsonString(
+      File('schemas/examples/preset_10q_tabela_escolar.json').readAsStringSync(),
+    );
+    final table1 = table2.copyWith(
+      sections: [table2.sections.first.copyWith(columns: 1)],
+    );
+    final bytes1 = await PdfSheetGenerator.generate(
+      spec: table1,
+      examCode8: 'a1b2c3d4',
+      tplHash6: QrPayloadCodec.computeTemplateHash6(table1.toJsonString()),
+      examTitle: 'Prova de Teste',
+      schoolName: 'Escola Modelo',
+      subject: 'Português',
+      className: '9º Ano B',
+    );
+    expect(bytes1.length, greaterThan(1000));
+    expect(ascii.decode(bytes1.sublist(0, 5)), '%PDF-');
   });
 }

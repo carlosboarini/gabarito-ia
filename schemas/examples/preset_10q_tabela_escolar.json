@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "templateId": "preset_10q_tabela_escolar",
+  "templateVersion": 1,
+  "name": "Tabela escolar 10q (colar na prova)",
+  "description": "Faixa horizontal estilo tabela com nome da disciplina no topo, 1 ou 2 colunas, números em selo azul e sem QR Code por padrão.",
+  "locale": "pt-BR",
+  "isPreset": true,
+  "paperSets": ["A"],
+  "page": {
+    "format": "COMPACT",
+    "widthMm": 102.0,
+    "heightMm": 58.0,
+    "orientation": "portrait",
+    "cardsPerPage": 1,
+    "outerMarginMm": 0.0,
+    "cutGapMm": 0.0,
+    "cutLine": false,
+    "tightFiducials": true
+  },
+  "fiducials": {
+    "dictionary": "DICT_4X4_50",
+    "markerIds": {
+      "topLeft": 0,
+      "topRight": 1,
+      "bottomRight": 2,
+      "bottomLeft": 3
+    },
+    "sizeMm": 6.0,
+    "quietZoneMm": 1.8
+  },
+  "qr": {
+    "enabled": false,
+    "errorCorrection": "M",
+    "payloadFormat": "v1|<examId8>|<tplHash6>|<paperSet>|<studentRef>",
+    "sizeMm": 14.5,
+    "position": "topRight",
+    "quietZoneMm": 1.5
+  },
+  "header": {
+    "style": "school_table",
+    "subjectLabel": "NOME DA DISCIPLINA",
+    "showLogo": false,
+    "showSchoolName": false,
+    "showTitle": false,
+    "showSubject": true,
+    "showDate": false,
+    "showMaxScore": false,
+    "showInstructions": false,
+    "instructionsText": "",
+    "compact": true,
+    "fields": []
+  },
+  "studentId": {
+    "mode": "manual_on_scan",
+    "label": "Aluno",
+    "rollDigits": 2,
+    "showNameOnPreprinted": false,
+    "showClassOnPreprinted": false,
+    "allowPaperSetBubble": false
+  },
+  "bubbleStyle": {
+    "sizePreset": "P",
+    "diameterMm": 3.4,
+    "shape": "circle",
+    "labelPlacement": "inside",
+    "strokeWidthMm": 0.28,
+    "minHorizontalGapMm": 2.0,
+    "minVerticalGapMm": 2.0,
+    "sampleInnerRatio": 0.72
+  },
+  "sections": [
+    {
+      "id": "sec_obj",
+      "title": "Gabarito",
+      "type": "mcq",
+      "startQuestionNumber": 1,
+      "questionCount": 10,
+      "options": ["A", "B", "C", "D", "E"],
+      "columns": 2,
+      "breakBeforeSection": false,
+      "weightCorrect": 1.0,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    }
+  ],
+  "gradingDefaults": {
+    "defaultWeightCorrect": 1.0,
+    "defaultWeightWrong": 0.0,
+    "defaultWeightBlank": 0.0,
+    "allowNegativeFinalScore": false,
+    "roundingDecimals": 1,
+    "maxScoreOverride": 10.0
+  }
+}

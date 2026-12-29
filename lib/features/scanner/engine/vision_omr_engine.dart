@@ -323,18 +323,20 @@ class VisionOmrEngine implements OmrEngine {
       }
     }
 
-    // 6. Leitura real do QR Code na região `qrRegion` da imagem retificada.
-    final decodedQr = _decodeQrFromWarped(
-      warped: warped,
-      normalized: normalized,
-      warpW: warpW,
-      warpH: warpH,
-      qrRegion: layout.qrRegion,
-      srcGray: gray,
-      srcW: w,
-      srcH: h,
-      hDstToSrc: hDstToSrc,
-    );
+    // 6. Leitura real do QR Code na região `qrRegion` da imagem retificada (quando habilitado).
+    final decodedQr = spec.qr.enabled
+        ? _decodeQrFromWarped(
+            warped: warped,
+            normalized: normalized,
+            warpW: warpW,
+            warpH: warpH,
+            qrRegion: layout.qrRegion,
+            srcGray: gray,
+            srcW: w,
+            srcH: h,
+            hDstToSrc: hDstToSrc,
+          )
+        : null;
 
     sw.stop();
 

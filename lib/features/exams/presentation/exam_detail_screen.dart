@@ -226,6 +226,7 @@ class ExamDetailScreen extends ConsumerWidget {
                 schoolName: state.profile.schoolName,
                 examTitle: exam.title,
                 className: cls?.name ?? '',
+                subject: exam.subject,
                 qrPayloadRaw: qrRaw,
                 exportFileBaseName: 'Recorte_$safeBase',
               );

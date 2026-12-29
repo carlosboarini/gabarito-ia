@@ -69,7 +69,7 @@ class TemplateSpec {
 
   /// Texto compacto de economia de papel.
   String get cardsPerPageLabel => page.isCompact
-      ? 'Recorte p/ prova'
+      ? (header.isSchoolTable ? 'Tabela escolar' : 'Recorte p/ prova')
       : switch (page.cardsPerPage) {
           1 => '1 por A4',
           2 => '2 por A4',
@@ -344,9 +344,14 @@ class QrSpec {
   final String position;
   final double quietZoneMm;
 
-  QrSpec copyWith({double? sizeMm, String? position, double? quietZoneMm}) =>
+  QrSpec copyWith({
+    bool? enabled,
+    double? sizeMm,
+    String? position,
+    double? quietZoneMm,
+  }) =>
       QrSpec(
-        enabled: enabled,
+        enabled: enabled ?? this.enabled,
         errorCorrection: errorCorrection,
         payloadFormat: payloadFormat,
         sizeMm: sizeMm ?? this.sizeMm,
@@ -376,6 +381,8 @@ class QrSpec {
 
 class HeaderSpec {
   const HeaderSpec({
+    this.style = 'classic',
+    this.subjectLabel,
     required this.showLogo,
     required this.showSchoolName,
     required this.showTitle,
@@ -389,6 +396,8 @@ class HeaderSpec {
     required this.fields,
   });
 
+  final String style;
+  final String? subjectLabel;
   final bool showLogo;
   final bool showSchoolName;
   final bool showTitle;
@@ -400,7 +409,11 @@ class HeaderSpec {
   final bool compact;
   final List<String> fields;
 
+  bool get isSchoolTable => style == 'school_table';
+
   HeaderSpec copyWith({
+    String? style,
+    String? subjectLabel,
     bool? showLogo,
     bool? showSchoolName,
     bool? showTitle,
@@ -413,6 +426,8 @@ class HeaderSpec {
     List<String>? fields,
   }) =>
       HeaderSpec(
+        style: style ?? this.style,
+        subjectLabel: subjectLabel ?? this.subjectLabel,
         showLogo: showLogo ?? this.showLogo,
         showSchoolName: showSchoolName ?? this.showSchoolName,
         showTitle: showTitle ?? this.showTitle,
@@ -426,6 +441,8 @@ class HeaderSpec {
       );
 
   factory HeaderSpec.fromJson(Map<String, dynamic> json) => HeaderSpec(
+        style: json['style'] as String? ?? 'classic',
+        subjectLabel: json['subjectLabel'] as String?,
         showLogo: json['showLogo'] as bool,
         showSchoolName: json['showSchoolName'] as bool,
         showTitle: json['showTitle'] as bool,
@@ -442,6 +459,8 @@ class HeaderSpec {
       );
 
   Map<String, dynamic> toJson() => {
+        'style': style,
+        if (subjectLabel != null) 'subjectLabel': subjectLabel,
         'showLogo': showLogo,
         'showSchoolName': showSchoolName,
         'showTitle': showTitle,

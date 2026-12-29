@@ -58,18 +58,22 @@ class SyntheticSheetRenderer {
         toX(layout.blCenterX - halfF), toY(layout.blCenterY - halfF),
         fSize * effScale);
 
-    // Moldura leve do cabeçalho (não invade quiet zone ArUco).
-    _drawRectOutline(
-      canvas,
-      toX(layout.headerRectMm.x).round(),
-      toY(layout.headerRectMm.y).round(),
-      toX(layout.headerRectMm.right).round(),
-      toY(layout.headerRectMm.bottom).round(),
-      img.ColorRgb8(150, 158, 170),
-    );
+    if (spec.header.isSchoolTable && layout.tableRectMm != null) {
+      _drawSchoolTableBackdrop(canvas, layout, toX, toY, effScale);
+    } else {
+      // Moldura leve do cabeçalho (não invade quiet zone ArUco).
+      _drawRectOutline(
+        canvas,
+        toX(layout.headerRectMm.x).round(),
+        toY(layout.headerRectMm.y).round(),
+        toX(layout.headerRectMm.right).round(),
+        toY(layout.headerRectMm.bottom).round(),
+        img.ColorRgb8(150, 158, 170),
+      );
+    }
 
     // QR Code real desenhado após a moldura do cabeçalho com quiet zone branca.
-    if (qrPayloadRaw != null && qrPayloadRaw.isNotEmpty) {
+    if (spec.qr.enabled && qrPayloadRaw != null && qrPayloadRaw.isNotEmpty) {
       _drawQrCode(
         canvas,
         data: qrPayloadRaw,
@@ -125,6 +129,7 @@ class SyntheticSheetRenderer {
           r: b.radiusMm * effScale,
           filled: isFilled,
           fillGray: isFaint ? faintMarkGray : markGray,
+          drawInteriorHint: spec.header.isSchoolTable && !isFilled,
         );
       }
     }
@@ -246,6 +251,7 @@ class SyntheticSheetRenderer {
     required double r,
     required bool filled,
     required int fillGray,
+    bool drawInteriorHint = false,
   }) {
     final stroke = img.ColorRgb8(65, 72, 82);
     img.drawCircle(
@@ -263,7 +269,91 @@ class SyntheticSheetRenderer {
         radius: math.max(2, (r * 0.88).round()),
         color: img.ColorRgb8(fillGray, fillGray, fillGray),
       );
+    } else if (drawInteriorHint) {
+      // Simula traço leve da letra impressa no centro da bolha vazia.
+      final glyphColor = img.ColorRgb8(115, 125, 140);
+      final gr = math.max(1, (r * 0.24).round());
+      img.fillRect(
+        canvas,
+        x1: cx.round() - gr,
+        y1: cy.round() - gr,
+        x2: cx.round() + gr,
+        y2: cy.round() + gr,
+        color: glyphColor,
+      );
     }
+  }
+
+  static void _drawSchoolTableBackdrop(
+    img.Image canvas,
+    LayoutCalculationResult layout,
+    double Function(double mm) toX,
+    double Function(double mm) toY,
+    double effScale,
+  ) {
+    final tbl = layout.tableRectMm!;
+    final x1 = toX(tbl.x).round();
+    final y1 = toY(tbl.y).round();
+    final x2 = toX(tbl.right).round();
+    final y2 = toY(tbl.bottom).round();
+
+    final bannerBg = img.ColorRgb8(231, 238, 246);
+    final zebraBg = img.ColorRgb8(244, 247, 251);
+    final divider = img.ColorRgb8(185, 196, 210);
+    final pillBlue = img.ColorRgb8(34, 85, 200);
+
+    // Banner superior da disciplina.
+    final bannerBottom = toY(tbl.y + layout.tableBannerHeightMm).round();
+    img.fillRect(canvas, x1: x1, y1: y1, x2: x2, y2: bannerBottom, color: bannerBg);
+
+    // Faixas alternadas (zebra).
+    final rowsStartY = layout.contentTopMm + layout.tableSubHeaderHeightMm;
+    for (var r = 0; r < layout.tableRowsPerColumn; r++) {
+      if (r.isOdd) {
+        final ry1 = toY(rowsStartY + r * layout.tableRowPitchMm).round();
+        final ry2 = toY(rowsStartY + (r + 1) * layout.tableRowPitchMm).round();
+        img.fillRect(canvas, x1: x1, y1: ry1, x2: x2, y2: ry2, color: zebraBg);
+      }
+    }
+
+    // Linhas horizontais.
+    img.drawLine(canvas, x1: x1, y1: bannerBottom, x2: x2, y2: bannerBottom, color: divider);
+    final subHeaderBottom = toY(rowsStartY).round();
+    img.drawLine(canvas, x1: x1, y1: subHeaderBottom, x2: x2, y2: subHeaderBottom, color: divider);
+    for (var r = 1; r < layout.tableRowsPerColumn; r++) {
+      final ry = toY(rowsStartY + r * layout.tableRowPitchMm).round();
+      img.drawLine(canvas, x1: x1, y1: ry, x2: x2, y2: ry, color: divider);
+    }
+
+    // Linhas verticais das colunas e separador da coluna QUESTÃO.
+    for (var i = 0; i < layout.sectionHeaders.length; i++) {
+      final sh = layout.sectionHeaders[i];
+      if (i > 0) {
+        final cx = toX(sh.xMm).round();
+        img.drawLine(canvas, x1: cx, y1: bannerBottom, x2: cx, y2: y2, color: divider);
+      }
+      final labelDivX = toX(sh.xMm + layout.tableLabelColWidthMm).round();
+      img.drawLine(canvas, x1: labelDivX, y1: bannerBottom, x2: labelDivX, y2: y2, color: divider);
+    }
+
+    // Selos azuis dos números das questões.
+    final pillW = 7.4 * effScale;
+    final pillH = math.min(4.2, layout.tableRowPitchMm - 1.2) * effScale;
+    for (final row in layout.questionRows) {
+      final pcx = toX(row.labelXMm + layout.tableLabelColWidthMm / 2.0);
+      final pcy = toY(row.labelYMm);
+      img.fillRect(
+        canvas,
+        x1: (pcx - pillW / 2).round(),
+        y1: (pcy - pillH / 2).round(),
+        x2: (pcx + pillW / 2).round(),
+        y2: (pcy + pillH / 2).round(),
+        color: pillBlue,
+      );
+    }
+
+    // Moldura externa da tabela.
+    _drawRectOutline(canvas, x1, y1, x2, y2, divider);
   }
 
   static void _drawRectOutline(

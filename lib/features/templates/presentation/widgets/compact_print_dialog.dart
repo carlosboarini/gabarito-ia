@@ -18,6 +18,7 @@ Future<void> openCompactPrintPreview(
   required String schoolName,
   required String examTitle,
   required String className,
+  String? subject,
   required String qrPayloadRaw,
   required String exportFileBaseName,
 }) {
@@ -28,6 +29,7 @@ Future<void> openCompactPrintPreview(
       schoolName: schoolName,
       examTitle: examTitle,
       className: className,
+      subject: subject,
       qrPayloadRaw: qrPayloadRaw,
       exportFileBaseName: exportFileBaseName,
     ),
@@ -40,6 +42,7 @@ class _CompactPrintDialog extends StatefulWidget {
     required this.schoolName,
     required this.examTitle,
     required this.className,
+    this.subject,
     required this.qrPayloadRaw,
     required this.exportFileBaseName,
   });
@@ -48,6 +51,7 @@ class _CompactPrintDialog extends StatefulWidget {
   final String schoolName;
   final String examTitle;
   final String className;
+  final String? subject;
   final String qrPayloadRaw;
   final String exportFileBaseName;
 
@@ -142,6 +146,7 @@ class _CompactPrintDialogState extends State<_CompactPrintDialog> {
                         schoolName: widget.schoolName,
                         examTitle: widget.examTitle,
                         className: widget.className,
+                        subject: widget.subject,
                         qrPayloadRaw: widget.qrPayloadRaw,
                       ),
                     ),

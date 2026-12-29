@@ -10,6 +10,7 @@ void main() {
     'schemas/examples/preset_20q_2up_misto_discursiva.json',
     'schemas/examples/preset_45q_1up_enem.json',
     'schemas/examples/preset_10q_compact_recorte.json',
+    'schemas/examples/preset_10q_tabela_escolar.json',
   ];
 
   test('presets cabem sem overflow e normalizam bolhas em [0..1]', () {
@@ -33,6 +34,40 @@ void main() {
         }
       }
     }
+  });
+
+  test('modo Tabela escolar funciona em 2 colunas e 1 coluna com marcadores próximos', () {
+    final table2 = TemplateSpec.fromJsonString(
+      File('schemas/examples/preset_10q_tabela_escolar.json').readAsStringSync(),
+    );
+    expect(table2.header.isSchoolTable, isTrue);
+    expect(table2.qr.enabled, isFalse);
+
+    final layout2 = LayoutCalculator.calculate(table2);
+    expect(layout2.hasOverflow, isFalse);
+    expect(layout2.tableRectMm, isNotNull);
+    expect(layout2.sectionHeaders.length, 2);
+    expect(layout2.cardHeightMm, lessThan(60.0));
+    final bottom2 = layout2.questionRows
+        .expand((r) => r.bubbles)
+        .map((b) => b.cyMm + b.radiusMm)
+        .reduce((a, b) => a > b ? a : b);
+    expect(layout2.fiducialBox.bottom - bottom2, lessThan(10.0));
+
+    final table1 = table2.copyWith(
+      sections: [table2.sections.first.copyWith(columns: 1)],
+    );
+    final layout1 = LayoutCalculator.calculate(table1);
+    expect(layout1.hasOverflow, isFalse);
+    expect(layout1.tableRectMm, isNotNull);
+    expect(layout1.sectionHeaders.length, 1);
+    expect(layout1.cardWidthMm, lessThan(layout2.cardWidthMm));
+    expect(layout1.cardHeightMm, greaterThan(layout2.cardHeightMm));
+    final bottom1 = layout1.questionRows
+        .expand((r) => r.bubbles)
+        .map((b) => b.cyMm + b.radiusMm)
+        .reduce((a, b) => a > b ? a : b);
+    expect(layout1.fiducialBox.bottom - bottom1, lessThan(10.0));
   });
 
   test('modo Recorte compacto e tightFiducials aproximam marcadores das bolhas', () {

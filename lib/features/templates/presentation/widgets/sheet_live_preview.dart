@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
@@ -19,6 +21,7 @@ class SheetLivePreview extends StatelessWidget {
     this.examTitle = 'Avaliação bimestral',
     this.schoolName = 'E.E. Monteiro Lobato',
     this.className = '9º Ano B',
+    this.subject,
     this.studentName,
     this.showOnlySingleCard = false,
     this.cleanPrintMode = false,
@@ -32,6 +35,7 @@ class SheetLivePreview extends StatelessWidget {
   final String examTitle;
   final String schoolName;
   final String className;
+  final String? subject;
   final String? studentName;
   final bool showOnlySingleCard;
   final bool cleanPrintMode;
@@ -81,6 +85,7 @@ class SheetLivePreview extends StatelessWidget {
               examTitle: examTitle,
               schoolName: schoolName,
               className: className,
+              subject: subject,
               studentName: studentName,
               showOnlySingleCard: showOnlySingleCard,
               cleanPrintMode: cleanPrintMode,
@@ -105,6 +110,7 @@ class _SheetPainter extends CustomPainter {
     required this.examTitle,
     required this.schoolName,
     required this.className,
+    required this.subject,
     required this.studentName,
     required this.showOnlySingleCard,
     required this.cleanPrintMode,
@@ -118,6 +124,7 @@ class _SheetPainter extends CustomPainter {
   final String examTitle;
   final String schoolName;
   final String className;
+  final String? subject;
   final String? studentName;
   final bool showOnlySingleCard;
   final bool cleanPrintMode;
@@ -222,14 +229,22 @@ class _SheetPainter extends CustomPainter {
     _drawAruco(canvas, spec.fiducials.bottomLeftId,
         (layout.blCenterX - halfF) * scale, (layout.blCenterY - halfF) * scale, fSize * scale);
 
-    // QR Code estilizado fiel à posição real.
-    final qrRect = Rect.fromLTWH(
-      layout.qrRectMm.x * scale,
-      layout.qrRectMm.y * scale,
-      layout.qrRectMm.w * scale,
-      layout.qrRectMm.h * scale,
-    );
-    _drawQrGlyph(canvas, qrRect);
+    // QR Code real fiel à posição (opcional).
+    if (spec.qr.enabled) {
+      final qrRect = Rect.fromLTWH(
+        layout.qrRectMm.x * scale,
+        layout.qrRectMm.y * scale,
+        layout.qrRectMm.w * scale,
+        layout.qrRectMm.h * scale,
+      );
+      _drawQrGlyph(canvas, qrRect);
+    }
+
+    if (spec.header.isSchoolTable && layout.tableRectMm != null) {
+      _drawSchoolTable(canvas, scale);
+      canvas.restore();
+      return;
+    }
 
     // Cabeçalho.
     final hdrRect = Rect.fromLTWH(
@@ -442,6 +457,255 @@ class _SheetPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _drawSchoolTable(Canvas canvas, double scale) {
+    final tbl = layout.tableRectMm!;
+    final tblRect = Rect.fromLTWH(
+      tbl.x * scale,
+      tbl.y * scale,
+      tbl.w * scale,
+      tbl.h * scale,
+    );
+    final tblRRect = RRect.fromRectAndRadius(
+      tblRect,
+      Radius.circular(1.6 * scale),
+    );
+
+    const bannerBg = Color(0xFFE7EEF6);
+    const zebraBg = Color(0xFFF4F7FB);
+    const borderColor = Color(0xFF9AA7B8);
+    const dividerColor = Color(0xFFC0CAD6);
+    const pillBlue = Color(0xFF2255C8);
+    const inkColor = Color(0xFF1E293B);
+
+    final bannerH = layout.tableBannerHeightMm * scale;
+    final subH = layout.tableSubHeaderHeightMm * scale;
+    final labelW = layout.tableLabelColWidthMm * scale;
+    final rowPitch = layout.tableRowPitchMm * scale;
+    final rowsStartY = (layout.contentTopMm + layout.tableSubHeaderHeightMm) * scale;
+
+    canvas.save();
+    canvas.clipRRect(tblRRect);
+
+    // Fundo branco base.
+    canvas.drawRect(tblRect, Paint()..color = Colors.white);
+
+    // Banner superior da disciplina (largura total sem QR, ou ao lado do QR).
+    final bannerRect = !spec.qr.enabled
+        ? Rect.fromLTWH(tblRect.left, tblRect.top, tblRect.width, bannerH)
+        : Rect.fromLTWH(
+            layout.headerRectMm.x * scale,
+            layout.headerRectMm.y * scale,
+            layout.headerRectMm.w * scale,
+            bannerH,
+          );
+    canvas.drawRect(bannerRect, Paint()..color = bannerBg);
+
+    // Faixas alternadas (zebra).
+    for (var r = 0; r < layout.tableRowsPerColumn; r++) {
+      if (r.isOdd) {
+        canvas.drawRect(
+          Rect.fromLTWH(tblRect.left, rowsStartY + r * rowPitch, tblRect.width, rowPitch),
+          Paint()..color = zebraBg,
+        );
+      }
+    }
+
+    // Linhas horizontais.
+    final divPaint = Paint()
+      ..color = dividerColor
+      ..strokeWidth = 0.65;
+    final bannerBottomY = tblRect.top + bannerH;
+    canvas.drawLine(
+      Offset(tblRect.left, bannerBottomY),
+      Offset(tblRect.right, bannerBottomY),
+      divPaint,
+    );
+    canvas.drawLine(
+      Offset(tblRect.left, rowsStartY),
+      Offset(tblRect.right, rowsStartY),
+      divPaint,
+    );
+    for (var r = 1; r < layout.tableRowsPerColumn; r++) {
+      final ly = rowsStartY + r * rowPitch;
+      canvas.drawLine(
+        Offset(tblRect.left, ly),
+        Offset(tblRect.right, ly),
+        divPaint,
+      );
+    }
+
+    // Linhas verticais das colunas e divisória após QUESTÃO.
+    final colDivPaint = Paint()
+      ..color = const Color(0xFFAEBACC)
+      ..strokeWidth = 0.85;
+    for (var i = 0; i < layout.sectionHeaders.length; i++) {
+      final sh = layout.sectionHeaders[i];
+      if (i > 0) {
+        final vx = sh.xMm * scale;
+        canvas.drawLine(
+          Offset(vx, bannerBottomY),
+          Offset(vx, tblRect.bottom),
+          colDivPaint,
+        );
+      }
+      final lx = sh.xMm * scale + labelW;
+      canvas.drawLine(
+        Offset(lx, bannerBottomY),
+        Offset(lx, tblRect.bottom),
+        divPaint,
+      );
+    }
+
+    // Título da disciplina (centralizado em itálico).
+    final bannerTitle = (subject != null && subject!.trim().isNotEmpty)
+        ? subject!.trim()
+        : ((spec.header.subjectLabel?.trim().isNotEmpty ?? false)
+            ? spec.header.subjectLabel!.trim()
+            : (examTitle.trim().isNotEmpty
+                ? examTitle.trim()
+                : 'NOME DA DISCIPLINA'));
+    final titleTp = TextPainter(
+      text: TextSpan(
+        text: bannerTitle,
+        style: TextStyle(
+          fontSize: (3.2 * scale).clamp(5.0, 12.0),
+          fontWeight: FontWeight.w600,
+          fontStyle: FontStyle.italic,
+          color: inkColor,
+        ),
+      ),
+      maxLines: 1,
+      ellipsis: '…',
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: bannerRect.width - 8);
+    titleTp.paint(
+      canvas,
+      Offset(
+        bannerRect.center.dx - titleTp.width / 2,
+        bannerRect.center.dy - titleTp.height / 2,
+      ),
+    );
+
+    // Cabeçalho QUESTÃO | A B C D E por coluna.
+    for (final sh in layout.sectionHeaders) {
+      final qHeaderCenter = Offset(sh.xMm * scale + labelW / 2, bannerBottomY + subH / 2);
+      final qTp = TextPainter(
+        text: TextSpan(
+          text: 'QUESTÃO',
+          style: TextStyle(
+            fontSize: (1.95 * scale).clamp(3.6, 8.2),
+            fontWeight: FontWeight.w700,
+            color: inkColor,
+          ),
+        ),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      qTp.paint(canvas, qHeaderCenter - Offset(qTp.width / 2, qTp.height / 2));
+
+      for (var i = 0; i < sh.options.length; i++) {
+        final optCenter = Offset(sh.optionCentersXMm[i] * scale, bannerBottomY + subH / 2);
+        final oTp = TextPainter(
+          text: TextSpan(
+            text: sh.options[i],
+            style: TextStyle(
+              fontSize: (2.15 * scale).clamp(3.8, 8.8),
+              fontWeight: FontWeight.w700,
+              color: inkColor,
+            ),
+          ),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        oTp.paint(canvas, optCenter - Offset(oTp.width / 2, oTp.height / 2));
+      }
+    }
+
+    // Selos azuis dos números + bolhas com letra interna (com overlay OMR opcional).
+    final pillW = 7.4 * scale;
+    final pillH = math.min(4.2, layout.tableRowPitchMm - 1.2) * scale;
+    final pillRadius = Radius.circular(1.0 * scale);
+    final pillPaint = Paint()..color = pillBlue;
+
+    for (final row in layout.questionRows) {
+      final qNum = row.questionNumber;
+      final pcx = row.labelXMm * scale + labelW / 2;
+      final pcy = row.labelYMm * scale;
+      final pillRect = Rect.fromCenter(
+        center: Offset(pcx, pcy),
+        width: pillW,
+        height: pillH,
+      );
+      canvas.drawRRect(RRect.fromRectAndRadius(pillRect, pillRadius), pillPaint);
+      final nTp = TextPainter(
+        text: TextSpan(
+          text: qNum.toString().padLeft(2, '0'),
+          style: TextStyle(
+            fontSize: (2.15 * scale).clamp(3.8, 8.5),
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
+          ),
+        ),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      nTp.paint(canvas, Offset(pcx - nTp.width / 2, pcy - nTp.height / 2));
+
+      final read = overlayAnswers?[qNum];
+      final key = overlayKey?[qNum];
+      for (final b in row.bubbles) {
+        Color? fill;
+        Color stroke = const Color(0xFF5B6573);
+        Color? innerRing;
+
+        if (read != null && key != null) {
+          final isSelected = read.selected.contains(b.value);
+          final isCorrectOpt = key.correctOptions.contains(b.value);
+
+          if (key.isAnnulled) {
+            if (isSelected) fill = AppColors.ambarAtencao.withValues(alpha: 0.65);
+          } else if (read.state == BubbleReadState.multiple && isSelected) {
+            fill = AppColors.ambarAtencao;
+            stroke = AppColors.ambarAtencao;
+          } else if (read.state == BubbleReadState.ambiguous && isSelected) {
+            fill = AppColors.ambarAtencao.withValues(alpha: 0.55);
+            stroke = AppColors.ambarAtencao;
+          } else if (isSelected && isCorrectOpt) {
+            fill = AppColors.verdeAcerto;
+            stroke = AppColors.verdeAcerto;
+          } else if (isSelected && !isCorrectOpt) {
+            fill = AppColors.vermelhoErro;
+            stroke = AppColors.vermelhoErro;
+          } else if (!isSelected && isCorrectOpt) {
+            innerRing = AppColors.ambarAtencao;
+            stroke = AppColors.ambarAtencao;
+          }
+        }
+
+        _drawBubble(
+          canvas,
+          Offset(b.cxMm * scale, b.cyMm * scale),
+          b.radiusMm * scale,
+          label: b.value,
+          fillColor: fill,
+          strokeColor: stroke,
+          correctHintColor: innerRing,
+        );
+      }
+    }
+
+    canvas.restore();
+
+    // Moldura externa arredondada.
+    canvas.drawRRect(
+      tblRRect,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.85,
+    );
+  }
+
   void _drawBubble(
     Canvas canvas,
     Offset center,
@@ -610,6 +874,7 @@ class _SheetPainter extends CustomPainter {
       oldDelegate.spec != spec ||
       oldDelegate.schoolName != schoolName ||
       oldDelegate.examTitle != examTitle ||
+      oldDelegate.subject != subject ||
       oldDelegate.studentName != studentName ||
       oldDelegate.cleanPrintMode != cleanPrintMode ||
       oldDelegate.qrPayloadRaw != qrPayloadRaw ||

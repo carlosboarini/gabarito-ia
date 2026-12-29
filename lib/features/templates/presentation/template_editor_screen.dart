@@ -30,6 +30,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
     with SingleTickerProviderStateMixin {
   late TemplateSpec _spec;
   late TextEditingController _nameCtrl;
+  late TextEditingController _subjectCtrl;
   late TabController _tabCtrl;
 
   @override
@@ -37,12 +38,16 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
     super.initState();
     _spec = widget.initialSpec;
     _nameCtrl = TextEditingController(text: _spec.name);
+    _subjectCtrl = TextEditingController(
+      text: _spec.header.subjectLabel ?? 'NOME DA DISCIPLINA',
+    );
     _tabCtrl = TabController(length: 4, vsync: this);
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _subjectCtrl.dispose();
     _tabCtrl.dispose();
     super.dispose();
   }
@@ -81,6 +86,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
                       child: SheetLivePreview(
                         spec: _spec,
                         schoolName: profile.schoolName,
+                        subject: _spec.header.subjectLabel,
                         examTitle: _nameCtrl.text.trim().isEmpty
                             ? 'Modelo de prova'
                             : _nameCtrl.text.trim(),
@@ -295,7 +301,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
                       sizeMm: 6.5,
                       quietZoneMm: 2.0,
                     ),
-                    qr: _spec.qr.copyWith(sizeMm: 13.0, quietZoneMm: 1.5),
+                    qr: _spec.qr.copyWith(sizeMm: 14.5, quietZoneMm: 1.5),
                     header: _spec.header.copyWith(
                       compact: true,
                       showSchoolName: false,
@@ -334,6 +340,125 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
                 },
               ),
           ],
+        ),
+        const SizedBox(height: 16),
+        Text('Estilo visual', style: textTheme.labelLarge),
+        const SizedBox(height: 8),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Clássico')),
+            ButtonSegment(value: true, label: Text('Tabela escolar')),
+          ],
+          selected: {_spec.header.isSchoolTable},
+          onSelectionChanged: (sel) {
+            final useTable = sel.first;
+            if (useTable) {
+              final label = _subjectCtrl.text.trim().isEmpty
+                  ? 'NOME DA DISCIPLINA'
+                  : _subjectCtrl.text.trim();
+              _update(
+                _spec.copyWith(
+                  page: _spec.page.copyWith(
+                    format: 'COMPACT',
+                    widthMm: 102.0,
+                    heightMm: 58.0,
+                    cardsPerPage: 1,
+                    cutLine: false,
+                    outerMarginMm: 0.0,
+                    cutGapMm: 0.0,
+                    tightFiducials: true,
+                  ),
+                  fiducials: _spec.fiducials.copyWith(
+                    sizeMm: 6.0,
+                    quietZoneMm: 1.8,
+                  ),
+                  qr: _spec.qr.copyWith(
+                    enabled: false,
+                    sizeMm: 14.5,
+                    quietZoneMm: 1.5,
+                  ),
+                  header: _spec.header.copyWith(
+                    style: 'school_table',
+                    subjectLabel: label,
+                    compact: true,
+                    showSubject: true,
+                    showTitle: false,
+                    showSchoolName: false,
+                    showInstructions: false,
+                    fields: const [],
+                  ),
+                  studentId: _spec.studentId.copyWith(
+                    mode: StudentIdMode.manualOnScan,
+                  ),
+                  bubbleStyle: _spec.bubbleStyle.copyWith(
+                    labelPlacement: BubbleLabelPlacement.inside,
+                  ),
+                ),
+              );
+            } else {
+              _update(
+                _spec.copyWith(
+                  header: _spec.header.copyWith(
+                    style: 'classic',
+                    showTitle: true,
+                  ),
+                  qr: _spec.qr.copyWith(enabled: true),
+                ),
+              );
+            }
+          },
+        ),
+        if (_spec.header.isSchoolTable) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _subjectCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nome da disciplina (topo)',
+            ),
+            onChanged: (v) => _update(
+              _spec.copyWith(
+                header: _spec.header.copyWith(subjectLabel: v),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Colunas da tabela', style: textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Builder(
+            builder: (context) {
+              final objIdx = _spec.sections.indexWhere((s) => s.isObjective);
+              final curCols = objIdx >= 0
+                  ? _spec.sections[objIdx].columns.clamp(1, 2)
+                  : 2;
+              return SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('1 coluna')),
+                  ButtonSegment(value: 2, label: Text('2 colunas')),
+                ],
+                selected: {curCols},
+                onSelectionChanged: (sel) {
+                  if (objIdx < 0) return;
+                  final updated = [..._spec.sections];
+                  updated[objIdx] = updated[objIdx].copyWith(columns: sel.first);
+                  _update(_spec.copyWith(sections: updated));
+                },
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Incluir QR Code'),
+          subtitle: const Text(
+            'Opcional em recortes; desative para um bloco mais baixo',
+          ),
+          value: _spec.qr.enabled,
+          onChanged: (v) => _update(
+            _spec.copyWith(qr: _spec.qr.copyWith(enabled: v)),
+          ),
         ),
         if (!_spec.page.isCompact) ...[
           const SizedBox(height: 6),
@@ -619,6 +744,31 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_spec.header.isSchoolTable) ...[
+          TextField(
+            controller: _subjectCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nome da disciplina (topo)',
+            ),
+            onChanged: (v) => _update(
+              _spec.copyWith(
+                header: _spec.header.copyWith(subjectLabel: v),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Incluir QR Code'),
+          subtitle: const Text(
+            'Opcional em recortes; desative para manter o bloco mais baixo',
+          ),
+          value: _spec.qr.enabled,
+          onChanged: (v) => _update(
+            _spec.copyWith(qr: _spec.qr.copyWith(enabled: v)),
+          ),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Nome da escola'),
@@ -654,7 +804,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
         ),
         const SizedBox(height: 8),
         StatusTag.info(
-          '4 marcadores ArUco (ID 0..3) e QR Code ficam sempre protegidos com zona branca.',
+          '4 marcadores ArUco (ID 0..3) ficam sempre protegidos com zona branca. QR Code é opcional.',
         ),
       ],
     );
@@ -691,6 +841,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
       schoolName: schoolName,
       examTitle: _nameCtrl.text.trim().isEmpty ? _spec.name : _nameCtrl.text.trim(),
       className: '9º Ano B',
+      subject: _spec.header.subjectLabel,
       qrPayloadRaw: qrRaw,
       exportFileBaseName: _spec.templateId,
     );
@@ -707,7 +858,9 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
         tplHash6: hash6,
         examTitle: _nameCtrl.text.trim().isEmpty ? _spec.name : _nameCtrl.text.trim(),
         schoolName: schoolName,
-        subject: 'Matemática',
+        subject: _spec.header.isSchoolTable
+            ? (_spec.header.subjectLabel ?? 'NOME DA DISCIPLINA')
+            : 'Matemática',
         className: '9º Ano B',
       );
       if (!mounted) return;

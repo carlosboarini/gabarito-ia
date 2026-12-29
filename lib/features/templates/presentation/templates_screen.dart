@@ -120,6 +120,7 @@ class _TemplateGalleryItem extends StatelessWidget {
                     spec: spec,
                     schoolName: schoolName,
                     examTitle: spec.name,
+                    subject: spec.header.subjectLabel,
                   ),
                 ),
               ),
@@ -153,7 +154,7 @@ class _TemplateGalleryItem extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         if (spec.page.isCompact)
-                          StatusTag.ok('Recorte p/ prova', compact: true)
+                          StatusTag.ok(spec.cardsPerPageLabel, compact: true)
                         else if (spec.paperSavingsPercent > 0)
                           StatusTag.ok(
                             '${spec.cardsPerPageLabel} (-${spec.paperSavingsPercent}% papel)',
