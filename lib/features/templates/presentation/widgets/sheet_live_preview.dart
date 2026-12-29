@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qr/qr.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/models/classroom_models.dart';
@@ -20,6 +21,8 @@ class SheetLivePreview extends StatelessWidget {
     this.className = '9º Ano B',
     this.studentName,
     this.showOnlySingleCard = false,
+    this.cleanPrintMode = false,
+    this.qrPayloadRaw,
     this.overlayAnswers,
     this.overlayKey,
     this.onTap,
@@ -31,6 +34,8 @@ class SheetLivePreview extends StatelessWidget {
   final String className;
   final String? studentName;
   final bool showOnlySingleCard;
+  final bool cleanPrintMode;
+  final String? qrPayloadRaw;
   final Map<int, QuestionReadResult>? overlayAnswers;
   final Map<int, AnswerKeyItem>? overlayKey;
   final VoidCallback? onTap;
@@ -46,25 +51,29 @@ class SheetLivePreview extends StatelessWidget {
       aspectRatio: aspect,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.folha,
-          borderRadius: BorderRadius.circular(2),
-          border: Border.all(
-            color: layout.hasOverflow
-                ? AppColors.vermelhoErro.withValues(alpha: 0.65)
-                : AppColors.bordaForte,
-            width: 1,
-          ),
-          // Única sombra sutil no app inteiro: representa a folha física A4 sobre a prancheta.
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.tinta.withValues(alpha: 0.08),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
+          color: cleanPrintMode ? Colors.white : AppColors.folha,
+          borderRadius: BorderRadius.circular(cleanPrintMode ? 0 : 2),
+          border: cleanPrintMode
+              ? null
+              : Border.all(
+                  color: layout.hasOverflow
+                      ? AppColors.vermelhoErro.withValues(alpha: 0.65)
+                      : AppColors.bordaForte,
+                  width: 1,
+                ),
+          // Única sombra sutil no app inteiro: representa a folha física sobre a prancheta.
+          boxShadow: cleanPrintMode
+              ? null
+              : [
+                  BoxShadow(
+                    color: AppColors.tinta.withValues(alpha: 0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(cleanPrintMode ? 0 : 2),
           child: CustomPaint(
             painter: _SheetPainter(
               spec: spec,
@@ -74,6 +83,8 @@ class SheetLivePreview extends StatelessWidget {
               className: className,
               studentName: studentName,
               showOnlySingleCard: showOnlySingleCard,
+              cleanPrintMode: cleanPrintMode,
+              qrPayloadRaw: qrPayloadRaw,
               overlayAnswers: overlayAnswers,
               overlayKey: overlayKey,
             ),
@@ -96,6 +107,8 @@ class _SheetPainter extends CustomPainter {
     required this.className,
     required this.studentName,
     required this.showOnlySingleCard,
+    required this.cleanPrintMode,
+    required this.qrPayloadRaw,
     required this.overlayAnswers,
     required this.overlayKey,
   });
@@ -107,6 +120,8 @@ class _SheetPainter extends CustomPainter {
   final String className;
   final String? studentName;
   final bool showOnlySingleCard;
+  final bool cleanPrintMode;
+  final String? qrPayloadRaw;
   final Map<int, QuestionReadResult>? overlayAnswers;
   final Map<int, AnswerKeyItem>? overlayKey;
 
@@ -184,17 +199,19 @@ class _SheetPainter extends CustomPainter {
     canvas.translate(rect.left, rect.top);
     canvas.clipRect(Offset.zero & rect.size);
 
-    // Moldura sutil do cartão recortável.
-    canvas.drawRect(
-      Offset.zero & rect.size,
-      Paint()
-        ..color = AppColors.borda.withValues(alpha: 0.7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.6,
-    );
+    // Moldura sutil do cartão recortável (omitida no print limpo do modo compacto).
+    if (!(cleanPrintMode && spec.page.isCompact)) {
+      canvas.drawRect(
+        Offset.zero & rect.size,
+        Paint()
+          ..color = AppColors.borda.withValues(alpha: 0.7)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.6,
+      );
+    }
 
     // 4 marcadores ArUco (IDs 0..3).
-    final fSize = spec.fiducials.sizeMm;
+    final fSize = layout.effectiveFiducialSizeMm;
     final halfF = fSize / 2.0;
     _drawAruco(canvas, spec.fiducials.topLeftId,
         (layout.tlCenterX - halfF) * scale, (layout.tlCenterY - halfF) * scale, fSize * scale);
@@ -494,57 +511,37 @@ class _SheetPainter extends CustomPainter {
   }
 
   void _drawQrGlyph(Canvas canvas, Rect rect) {
-    final black = Paint()..color = AppColors.tinta;
-    final cells = 9;
-    final cell = rect.width / cells;
-    // Finder patterns nos 3 cantos.
-    void finder(int r0, int c0) {
-      canvas.drawRect(
-        Rect.fromLTWH(rect.left + c0 * cell, rect.top + r0 * cell, cell * 3, cell * 3),
-        black,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(
-          rect.left + (c0 + 0.6) * cell,
-          rect.top + (r0 + 0.6) * cell,
-          cell * 1.8,
-          cell * 1.8,
-        ),
-        Paint()..color = Colors.white,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(
-          rect.left + (c0 + 1.0) * cell,
-          rect.top + (r0 + 1.0) * cell,
-          cell,
-          cell,
-        ),
-        black,
-      );
-    }
+    final white = Paint()..color = Colors.white;
+    final dark = Paint()..color = AppColors.tinta;
+    canvas.drawRect(rect, white);
 
-    finder(0, 0);
-    finder(0, 6);
-    finder(6, 0);
+    final data = qrPayloadRaw ?? 'v1|a1b2c3d4|000000|A|';
+    final qr = QrCode.fromData(
+      data: data,
+      errorCorrectLevel: QrErrorCorrectLevel.M,
+    );
+    final qrImage = QrImage(qr);
+    final count = qrImage.moduleCount;
+    const quietModules = 1;
+    final boxSide = rect.width < rect.height ? rect.width : rect.height;
+    final mod = boxSide / (count + quietModules * 2);
+    final startX = rect.left + (rect.width - mod * count) / 2.0;
+    final startY = rect.top + (rect.height - mod * count) / 2.0;
 
-    const data = [
-      [4, 0], [4, 2], [4, 4], [4, 6], [4, 8],
-      [5, 3], [5, 5], [5, 7],
-      [6, 4], [6, 6], [6, 8],
-      [7, 5], [7, 7],
-      [8, 4], [8, 6], [8, 8],
-      [2, 4], [1, 4], [3, 5], [0, 4],
-    ];
-    for (final pt in data) {
-      canvas.drawRect(
-        Rect.fromLTWH(
-          rect.left + pt[1] * cell,
-          rect.top + pt[0] * cell,
-          cell * 0.92,
-          cell * 0.92,
-        ),
-        black,
-      );
+    for (var r = 0; r < count; r++) {
+      for (var c = 0; c < count; c++) {
+        if (qrImage.isDark(r, c)) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              startX + c * mod,
+              startY + r * mod,
+              mod + 0.05,
+              mod + 0.05,
+            ),
+            dark,
+          );
+        }
+      }
     }
   }
 
@@ -611,8 +608,11 @@ class _SheetPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _SheetPainter oldDelegate) =>
       oldDelegate.spec != spec ||
+      oldDelegate.schoolName != schoolName ||
       oldDelegate.examTitle != examTitle ||
       oldDelegate.studentName != studentName ||
+      oldDelegate.cleanPrintMode != cleanPrintMode ||
+      oldDelegate.qrPayloadRaw != qrPayloadRaw ||
       oldDelegate.overlayAnswers != overlayAnswers ||
       oldDelegate.overlayKey != overlayKey;
 }

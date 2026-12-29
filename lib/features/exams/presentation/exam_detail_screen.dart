@@ -12,7 +12,9 @@ import '../../../core/state/app_store.dart';
 import '../../../core/utils/item_analysis.dart';
 import '../../../core/widgets/status_tag.dart';
 import '../../reports/presentation/sheets_sync_sheet.dart';
+import '../../scanner/engine/qr_payload_codec.dart';
 import '../../templates/pdf/pdf_sheet_generator.dart';
+import '../../templates/presentation/widgets/compact_print_dialog.dart';
 
 class ExamDetailScreen extends ConsumerWidget {
   const ExamDetailScreen({super.key, required this.examId});
@@ -206,6 +208,30 @@ class ExamDetailScreen extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () {
+              final qrRaw = QrPayloadCodec.encode(
+                examId8: exam.examCode8,
+                tplHash6: exam.tplHash6,
+                paperSet: exam.paperSets.first,
+                studentRef: '',
+              );
+              final safeBase = exam.title
+                  .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+              openCompactPrintPreview(
+                context,
+                spec: spec,
+                schoolName: state.profile.schoolName,
+                examTitle: exam.title,
+                className: cls?.name ?? '',
+                qrPayloadRaw: qrRaw,
+                exportFileBaseName: 'Recorte_$safeBase',
+              );
+            },
+            icon: const Icon(Icons.crop_free_rounded, size: 19),
+            label: const Text('Recorte p/ print e colar na prova'),
           ),
 
           const SizedBox(height: 24),

@@ -119,6 +119,7 @@ class AppStore extends Notifier<AppState> {
     'schemas/examples/preset_10q_4up_preprinted.json',
     'schemas/examples/preset_20q_2up_misto_discursiva.json',
     'schemas/examples/preset_45q_1up_enem.json',
+    'schemas/examples/preset_10q_compact_recorte.json',
   ];
 
   @override
@@ -137,7 +138,18 @@ class AppStore extends Notifier<AppState> {
       final repo = ref.read(localStorageRepositoryProvider);
       final loaded = await repo.loadState(presets);
       if (loaded != null) {
-        state = loaded;
+        final existingIds = loaded.templates.map((t) => t.templateId).toSet();
+        final missingPresets = presets
+            .where((p) => !existingIds.contains(p.templateId))
+            .toList();
+        if (missingPresets.isNotEmpty) {
+          state = loaded.copyWith(
+            templates: [...missingPresets, ...loaded.templates],
+          );
+          await _persist();
+        } else {
+          state = loaded;
+        }
         return;
       }
     } catch (_) {

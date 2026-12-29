@@ -160,7 +160,7 @@ class PdfSheetGenerator {
       studentRef: student?.studentRef ?? '',
     );
 
-    final fSize = spec.fiducials.sizeMm;
+    final fSize = layout.effectiveFiducialSizeMm;
     final halfF = fSize / 2.0;
 
     return pw.Positioned(
@@ -171,14 +171,15 @@ class PdfSheetGenerator {
         height: slot.h * _mm,
         child: pw.Stack(
           children: [
-            // Borda sutil externa de orientação para recorte manual.
-            pw.Positioned.fill(
-              child: pw.Container(
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey200, width: 0.35),
+            // Borda sutil externa de orientação para recorte manual (omitida no recorte compacto).
+            if (!spec.page.isCompact)
+              pw.Positioned.fill(
+                child: pw.Container(
+                  decoration: pw.BoxDecoration(
+                    border: pw.Border.all(color: PdfColors.grey200, width: 0.35),
+                  ),
                 ),
               ),
-            ),
 
             // 4 marcadores ArUco (ID 0 TL, 1 TR, 2 BR, 3 BL).
             _arucoWidget(spec.fiducials.topLeftId,

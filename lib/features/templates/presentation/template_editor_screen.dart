@@ -10,6 +10,7 @@ import '../../../core/widgets/status_tag.dart';
 import '../../scanner/engine/qr_payload_codec.dart';
 import '../domain/layout_calculator.dart';
 import '../pdf/pdf_sheet_generator.dart';
+import 'widgets/compact_print_dialog.dart';
 import 'widgets/sheet_live_preview.dart';
 
 /// Tela assinatura do Gabarito IA:
@@ -99,7 +100,7 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
                       const SizedBox(width: 4),
                       Flexible(
                         child: Text(
-                          '${_spec.cardsPerPageLabel}, ${_spec.totalQuestionCount} questões (toque para ampliar)',
+                          '${_spec.cardsPerPageLabel} (${(layout.cardWidthMm / 10).toStringAsFixed(1).replaceAll('.', ',')} × ${(layout.cardHeightMm / 10).toStringAsFixed(1).replaceAll('.', ',')} cm), ${_spec.totalQuestionCount} questões',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.tabular(textTheme.bodySmall!),
@@ -267,37 +268,85 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
           onChanged: (v) => _update(_spec.copyWith(name: v)),
         ),
         const SizedBox(height: 16),
-        Text('Cartões por folha A4', style: textTheme.labelLarge),
+        Text('Formato do gabarito', style: textTheme.labelLarge),
         const SizedBox(height: 8),
-        SegmentedButton<int>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 1, label: Text('1 por A4')),
-            ButtonSegment(value: 2, label: Text('2 por A4')),
-            ButtonSegment(value: 4, label: Text('4 por A4')),
-          ],
-          selected: {_spec.page.cardsPerPage},
-          onSelectionChanged: (sel) {
-            final next = sel.first;
-            _update(
-              _spec.copyWith(
-                page: _spec.page.copyWith(
-                  cardsPerPage: next,
-                  cutLine: next > 1,
-                  outerMarginMm: next == 1 ? 10.0 : (next == 2 ? 8.0 : 6.0),
-                  cutGapMm: next == 4 ? 4.0 : 6.0,
-                ),
-                fiducials: _spec.fiducials.copyWith(
-                  sizeMm: next == 1 ? 10.0 : (next == 2 ? 8.5 : 7.0),
-                  quietZoneMm: next == 1 ? 3.0 : (next == 2 ? 2.8 : 2.5),
-                ),
-                qr: _spec.qr.copyWith(
-                  sizeMm: next == 1 ? 20.0 : (next == 2 ? 16.0 : 14.0),
-                ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Recorte p/ prova'),
+              selected: _spec.page.isCompact,
+              onSelected: (_) {
+                _update(
+                  _spec.copyWith(
+                    page: _spec.page.copyWith(
+                      format: 'COMPACT',
+                      widthMm: 80.0,
+                      heightMm: 68.0,
+                      cardsPerPage: 1,
+                      cutLine: false,
+                      outerMarginMm: 0.0,
+                      cutGapMm: 0.0,
+                      tightFiducials: true,
+                    ),
+                    fiducials: _spec.fiducials.copyWith(
+                      sizeMm: 6.5,
+                      quietZoneMm: 2.0,
+                    ),
+                    qr: _spec.qr.copyWith(sizeMm: 13.0, quietZoneMm: 1.5),
+                    header: _spec.header.copyWith(
+                      compact: true,
+                      showSchoolName: false,
+                      showInstructions: false,
+                    ),
+                  ),
+                );
+              },
+            ),
+            for (final next in const [1, 2, 4])
+              ChoiceChip(
+                showCheckmark: false,
+                label: Text('$next por A4'),
+                selected: !_spec.page.isCompact && _spec.page.cardsPerPage == next,
+                onSelected: (_) {
+                  _update(
+                    _spec.copyWith(
+                      page: _spec.page.copyWith(
+                        format: 'A4',
+                        widthMm: 210.0,
+                        heightMm: 297.0,
+                        cardsPerPage: next,
+                        cutLine: next > 1,
+                        outerMarginMm: next == 1 ? 10.0 : (next == 2 ? 8.0 : 6.0),
+                        cutGapMm: next == 4 ? 4.0 : 6.0,
+                      ),
+                      fiducials: _spec.fiducials.copyWith(
+                        sizeMm: next == 1 ? 10.0 : (next == 2 ? 8.5 : 7.0),
+                        quietZoneMm: next == 1 ? 3.0 : (next == 2 ? 2.8 : 2.5),
+                      ),
+                      qr: _spec.qr.copyWith(
+                        sizeMm: next == 1 ? 20.0 : (next == 2 ? 16.0 : 14.0),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
+          ],
         ),
+        if (!_spec.page.isCompact) ...[
+          const SizedBox(height: 6),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Marcadores próximos às bolhas'),
+            subtitle: const Text('Aproxima os 4 cantos para recortar menor'),
+            value: _spec.page.tightFiducials,
+            onChanged: (v) => _update(
+              _spec.copyWith(page: _spec.page.copyWith(tightFiducials: v)),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Tamanho das bolhas', style: textTheme.labelLarge),
         const SizedBox(height: 8),
@@ -627,28 +676,23 @@ class _TemplateEditorScreenState extends ConsumerState<TemplateEditorScreen>
   }
 
   void _openZoomPreview(String schoolName) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => Dialog.fullscreen(
-        backgroundColor: AppColors.prancheta,
-        child: Scaffold(
-          appBar: AppBar(title: Text(_spec.name)),
-          body: InteractiveViewer(
-            minScale: 0.8,
-            maxScale: 4.0,
-            child: PranchetaBackground(
-              padding: const EdgeInsets.all(20),
-              child: Center(
-                child: SheetLivePreview(
-                  spec: _spec,
-                  schoolName: schoolName,
-                  examTitle: _spec.name,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    final layout = LayoutCalculator.calculate(_spec);
+    final snapshot = _spec.copyWith(computedLayout: layout.computedLayout);
+    final hash6 = QrPayloadCodec.computeTemplateHash6(snapshot.toJsonString());
+    final qrRaw = QrPayloadCodec.encode(
+      examId8: 'a1b2c3d4',
+      tplHash6: hash6,
+      paperSet: _spec.paperSets.first,
+      studentRef: '',
+    );
+    openCompactPrintPreview(
+      context,
+      spec: snapshot,
+      schoolName: schoolName,
+      examTitle: _nameCtrl.text.trim().isEmpty ? _spec.name : _nameCtrl.text.trim(),
+      className: '9º Ano B',
+      qrPayloadRaw: qrRaw,
+      exportFileBaseName: _spec.templateId,
     );
   }
 

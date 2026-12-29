@@ -208,6 +208,39 @@ void main() {
     }
   });
 
+  test('CV-COMPACT: lê bloco compacto (colar na prova) com QR real, rotação 180°, perspectiva e sombra', () {
+    final spec = loadPreset('preset_10q_compact_recorte.json');
+    final ans = {
+      for (var q = 1; q <= 10; q++) q: [['A', 'B', 'C', 'D', 'E'][(q + 3) % 5]],
+    };
+    const rawQr = 'v1|COMP1234|HASH01|A|';
+    final image = SyntheticSheetRenderer.render(
+      spec: spec,
+      filledAnswers: ans,
+      qrPayloadRaw: rawQr,
+      rotationDegrees: 180,
+      perspectiveTilt: 0.06,
+      diagonalShadowStrength: 0.40,
+      pxPerMm: 8.0,
+    );
+    final res = engine.processImage(
+      image: image,
+      spec: spec,
+      qrPayload: null,
+      includeRectifiedJpeg: false,
+    );
+
+    expect(res.markersDetected, 4);
+    expect(res.qrPayload, isNotNull, reason: 'Compact QR decode returned null');
+    expect(res.qrPayload!.examId8, 'COMP1234');
+    expect(res.qrPayload!.tplHash6, 'HASH01');
+    expect(res.qrPayload!.paperSet, 'A');
+    for (final e in ans.entries) {
+      expect(res.answers[e.key]?.state, BubbleReadState.marked, reason: 'compact Q${e.key}');
+      expect(res.answers[e.key]?.selected, e.value, reason: 'compact Q${e.key}');
+    }
+  });
+
   test('detectQuickLock detecta 4 marcadores nítidos e rejeita frame em branco', () {
     final spec = loadPreset('preset_10q_4up_preprinted.json');
     final image = SyntheticSheetRenderer.render(

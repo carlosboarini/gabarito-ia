@@ -8,9 +8,10 @@ void main() {
     'schemas/examples/preset_10q_4up_preprinted.json',
     'schemas/examples/preset_20q_2up_misto_discursiva.json',
     'schemas/examples/preset_45q_1up_enem.json',
+    'schemas/examples/preset_10q_compact_recorte.json',
   ];
 
-  test('carrega e faz round-trip dos 3 presets JSON reais', () {
+  test('carrega e faz round-trip dos presets JSON reais (A4 e compacto)', () {
     for (final path in paths) {
       final raw = File(path).readAsStringSync();
       final spec = TemplateSpec.fromJsonString(raw);
@@ -22,6 +23,9 @@ void main() {
       expect(roundTrip.templateId, spec.templateId);
       expect(roundTrip.totalQuestionCount, spec.totalQuestionCount);
       expect(roundTrip.page.cardsPerPage, spec.page.cardsPerPage);
+      expect(roundTrip.page.format, spec.page.format);
+      expect(roundTrip.page.isCompact, spec.page.isCompact);
+      expect(roundTrip.page.tightFiducials, spec.page.tightFiducials);
       expect(roundTrip.studentId.mode, spec.studentId.mode);
       expect(roundTrip.hasDiscursiveSection, spec.hasDiscursiveSection);
     }

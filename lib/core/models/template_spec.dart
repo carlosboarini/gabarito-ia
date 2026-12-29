@@ -68,18 +68,22 @@ class TemplateSpec {
   }
 
   /// Texto compacto de economia de papel.
-  String get cardsPerPageLabel => switch (page.cardsPerPage) {
-        1 => '1 por A4',
-        2 => '2 por A4',
-        _ => '4 por A4',
-      };
+  String get cardsPerPageLabel => page.isCompact
+      ? 'Recorte p/ prova'
+      : switch (page.cardsPerPage) {
+          1 => '1 por A4',
+          2 => '2 por A4',
+          _ => '4 por A4',
+        };
 
   /// Economia percentual de papel.
-  int get paperSavingsPercent => switch (page.cardsPerPage) {
-        2 => 50,
-        4 => 75,
-        _ => 0,
-      };
+  int get paperSavingsPercent => page.isCompact
+      ? 0
+      : switch (page.cardsPerPage) {
+          2 => 50,
+          4 => 75,
+          _ => 0,
+        };
 
   TemplateSpec copyWith({
     String? templateId,
@@ -196,6 +200,7 @@ class PageSpec {
     required this.outerMarginMm,
     this.cutGapMm = 6.0,
     required this.cutLine,
+    this.tightFiducials = true,
   });
 
   final String format;
@@ -206,6 +211,9 @@ class PageSpec {
   final double outerMarginMm;
   final double cutGapMm;
   final bool cutLine;
+  final bool tightFiducials;
+
+  bool get isCompact => format.toUpperCase() == 'COMPACT';
 
   double get effectiveWidthMm =>
       orientation == PageOrientation.portrait ? widthMm : heightMm;
@@ -213,21 +221,26 @@ class PageSpec {
       orientation == PageOrientation.portrait ? heightMm : widthMm;
 
   PageSpec copyWith({
+    String? format,
+    double? widthMm,
+    double? heightMm,
     PageOrientation? orientation,
     int? cardsPerPage,
     double? outerMarginMm,
     double? cutGapMm,
     bool? cutLine,
+    bool? tightFiducials,
   }) {
     return PageSpec(
-      format: format,
-      widthMm: widthMm,
-      heightMm: heightMm,
+      format: format ?? this.format,
+      widthMm: widthMm ?? this.widthMm,
+      heightMm: heightMm ?? this.heightMm,
       orientation: orientation ?? this.orientation,
       cardsPerPage: cardsPerPage ?? this.cardsPerPage,
       outerMarginMm: outerMarginMm ?? this.outerMarginMm,
       cutGapMm: cutGapMm ?? this.cutGapMm,
       cutLine: cutLine ?? this.cutLine,
+      tightFiducials: tightFiducials ?? this.tightFiducials,
     );
   }
 
@@ -242,6 +255,7 @@ class PageSpec {
         outerMarginMm: (json['outerMarginMm'] as num).toDouble(),
         cutGapMm: (json['cutGapMm'] as num?)?.toDouble() ?? 6.0,
         cutLine: json['cutLine'] as bool,
+        tightFiducials: json['tightFiducials'] as bool? ?? true,
       );
 
   Map<String, dynamic> toJson() => {
@@ -253,6 +267,7 @@ class PageSpec {
         'outerMarginMm': outerMarginMm,
         'cutGapMm': cutGapMm,
         'cutLine': cutLine,
+        'tightFiducials': tightFiducials,
       };
 }
 

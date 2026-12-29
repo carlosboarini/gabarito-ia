@@ -9,6 +9,7 @@ void main() {
     'schemas/examples/preset_10q_4up_preprinted.json',
     'schemas/examples/preset_20q_2up_misto_discursiva.json',
     'schemas/examples/preset_45q_1up_enem.json',
+    'schemas/examples/preset_10q_compact_recorte.json',
   ];
 
   test('presets cabem sem overflow e normalizam bolhas em [0..1]', () {
@@ -32,6 +33,35 @@ void main() {
         }
       }
     }
+  });
+
+  test('modo Recorte compacto e tightFiducials aproximam marcadores das bolhas', () {
+    final compact = TemplateSpec.fromJsonString(
+      File('schemas/examples/preset_10q_compact_recorte.json').readAsStringSync(),
+    );
+    expect(compact.page.isCompact, isTrue);
+    final compactLayout = LayoutCalculator.calculate(compact);
+    expect(compactLayout.hasOverflow, isFalse);
+    expect(compactLayout.cardWidthMm, lessThan(85.0));
+    expect(compactLayout.cardHeightMm, lessThan(72.0));
+
+    final compactBottomBubble = compactLayout.questionRows
+        .expand((r) => r.bubbles)
+        .map((b) => b.cyMm + b.radiusMm)
+        .reduce((a, b) => a > b ? a : b);
+    final compactGapBottom = compactLayout.fiducialBox.bottom - compactBottomBubble;
+    expect(compactGapBottom, lessThan(10.0), reason: 'Folga inferior compacta=$compactGapBottom mm');
+
+    final a4FourUp = TemplateSpec.fromJsonString(
+      File('schemas/examples/preset_10q_4up_preprinted.json').readAsStringSync(),
+    );
+    final a4Layout = LayoutCalculator.calculate(a4FourUp);
+    final a4BottomBubble = a4Layout.questionRows
+        .expand((r) => r.bubbles)
+        .map((b) => b.cyMm + b.radiusMm)
+        .reduce((a, b) => a > b ? a : b);
+    final a4GapBottom = a4Layout.fiducialBox.bottom - a4BottomBubble;
+    expect(a4GapBottom, lessThan(10.0), reason: 'Folga inferior 4/A4=$a4GapBottom mm');
   });
 
   test('detecta overflow e oferece sugestões acionáveis de Auto-Fit', () {

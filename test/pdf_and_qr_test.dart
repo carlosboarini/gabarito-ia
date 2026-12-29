@@ -69,7 +69,7 @@ void main() {
     expect(serialized.length, 4);
   });
 
-  test('PdfSheetGenerator gera PDF vetorial válido (%PDF-) para os 3 presets', () async {
+  test('PdfSheetGenerator gera PDF vetorial válido (%PDF-) para todos os presets (A4 e compacto)', () async {
     final students = [
       for (var i = 1; i <= 6; i++)
         Student(
@@ -85,6 +85,7 @@ void main() {
       'schemas/examples/preset_10q_4up_preprinted.json',
       'schemas/examples/preset_20q_2up_misto_discursiva.json',
       'schemas/examples/preset_45q_1up_enem.json',
+      'schemas/examples/preset_10q_compact_recorte.json',
     ];
 
     for (final path in paths) {

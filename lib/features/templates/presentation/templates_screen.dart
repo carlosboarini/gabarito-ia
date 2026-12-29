@@ -6,6 +6,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/models/template_spec.dart';
 import '../../../core/state/app_store.dart';
 import '../../../core/widgets/status_tag.dart';
+import '../domain/layout_calculator.dart';
 import 'widgets/sheet_live_preview.dart';
 
 class TemplatesScreen extends ConsumerWidget {
@@ -29,7 +30,7 @@ class TemplatesScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Escolha um ponto de partida ou crie uma folha sob medida com 1, 2 ou 4 cartões por A4.',
+            'Escolha um ponto de partida ou crie um recorte compacto para colar na prova, ou 1, 2 e 4 cartões por A4.',
             style: textTheme.bodyMedium,
           ),
           const SizedBox(height: 18),
@@ -130,9 +131,20 @@ class _TemplateGalleryItem extends StatelessWidget {
                     Text(spec.name, style: textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text(
-                      '${spec.totalQuestionCount} questões'
-                      '${spec.hasDiscursiveSection ? ' + discursiva' : ''}, '
-                      'bolha ${spec.bubbleStyle.sizePreset.code}',
+                      spec.page.isCompact
+                          ? () {
+                              final l = LayoutCalculator.calculate(spec);
+                              final wCm = (l.cardWidthMm / 10)
+                                  .toStringAsFixed(1)
+                                  .replaceAll('.', ',');
+                              final hCm = (l.cardHeightMm / 10)
+                                  .toStringAsFixed(1)
+                                  .replaceAll('.', ',');
+                              return '${spec.totalQuestionCount} questões ($wCm × $hCm cm)';
+                            }()
+                          : '${spec.totalQuestionCount} questões'
+                              '${spec.hasDiscursiveSection ? ' + discursiva' : ''}, '
+                              'bolha ${spec.bubbleStyle.sizePreset.code}',
                       style: textTheme.bodySmall,
                     ),
                     const SizedBox(height: 6),
@@ -140,7 +152,9 @@ class _TemplateGalleryItem extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        if (spec.paperSavingsPercent > 0)
+                        if (spec.page.isCompact)
+                          StatusTag.ok('Recorte p/ prova', compact: true)
+                        else if (spec.paperSavingsPercent > 0)
                           StatusTag.ok(
                             '${spec.cardsPerPageLabel} (-${spec.paperSavingsPercent}% papel)',
                             compact: true,

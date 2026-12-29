@@ -330,6 +330,10 @@ class VisionOmrEngine implements OmrEngine {
       warpW: warpW,
       warpH: warpH,
       qrRegion: layout.qrRegion,
+      srcGray: gray,
+      srcW: w,
+      srcH: h,
+      hDstToSrc: hDstToSrc,
     );
 
     sw.stop();
@@ -401,6 +405,10 @@ class VisionOmrEngine implements OmrEngine {
     required int warpW,
     required int warpH,
     required NormalizedRect qrRegion,
+    required Uint8List srcGray,
+    required int srcW,
+    required int srcH,
+    required List<double> hDstToSrc,
   }) {
     final expandX = qrRegion.w * 0.03;
     final expandY = qrRegion.h * 0.03;
@@ -419,40 +427,108 @@ class VisionOmrEngine implements OmrEngine {
 
     final scale = cropW < 180 ? 2 : 1;
     const quietPad = 24;
-    final innerW = cropW * scale;
-    final innerH = cropH * scale;
-    final outW = innerW + quietPad * 2;
-    final outH = innerH + quietPad * 2;
 
-    RGBLuminanceSource buildSource(Uint8List plane) {
+    Uint8List extractCrop(Uint8List plane) {
+      final crop = Uint8List(cropW * cropH);
+      for (var y = 0; y < cropH; y++) {
+        final srcRow = (y0 + y) * warpW + x0;
+        final dstRow = y * cropW;
+        for (var x = 0; x < cropW; x++) {
+          crop[dstRow + x] = plane[srcRow + x];
+        }
+      }
+      return crop;
+    }
+
+    Uint8List smooth3x3(Uint8List src) {
+      final out = Uint8List(cropW * cropH);
+      for (var y = 0; y < cropH; y++) {
+        final ym = math.max(0, y - 1);
+        final yp = math.min(cropH - 1, y + 1);
+        for (var x = 0; x < cropW; x++) {
+          final xm = math.max(0, x - 1);
+          final xp = math.min(cropW - 1, x + 1);
+          final c = src[y * cropW + x];
+          final cross = src[ym * cropW + x] +
+              src[yp * cropW + x] +
+              src[y * cropW + xm] +
+              src[y * cropW + xp];
+          final diag = src[ym * cropW + xm] +
+              src[ym * cropW + xp] +
+              src[yp * cropW + xm] +
+              src[yp * cropW + xp];
+          out[y * cropW + x] = ((c * 4 + cross + diag) / 12.0).round().clamp(0, 255);
+        }
+      }
+      return out;
+    }
+
+    RGBLuminanceSource buildSource(Uint8List crop, int factor) {
+      final innerW = cropW * factor;
+      final innerH = cropH * factor;
+      final outW = innerW + quietPad * 2;
+      final outH = innerH + quietPad * 2;
       final pixels = Int32List(outW * outH);
       pixels.fillRange(0, pixels.length, 0xFFFFFFFF);
-      for (var y = 0; y < innerH; y++) {
-        final sy = (y0 + y ~/ scale).clamp(0, warpH - 1);
-        final srcRow = sy * warpW;
-        final dstRow = (y + quietPad) * outW + quietPad;
-        for (var x = 0; x < innerW; x++) {
-          final sx = (x0 + x ~/ scale).clamp(0, warpW - 1);
-          final v = plane[srcRow + sx];
-          pixels[dstRow + x] = (0xFF << 24) | (v << 16) | (v << 8) | v;
+
+      if (factor <= 1) {
+        for (var y = 0; y < innerH; y++) {
+          final srcRow = y * cropW;
+          final dstRow = (y + quietPad) * outW + quietPad;
+          for (var x = 0; x < innerW; x++) {
+            final v = crop[srcRow + x];
+            pixels[dstRow + x] = (0xFF << 24) | (v << 16) | (v << 8) | v;
+          }
+        }
+      } else {
+        for (var y = 0; y < innerH; y++) {
+          final sy = (y / factor).clamp(0.0, (cropH - 1).toDouble());
+          final sy0 = sy.floor();
+          final sy1 = math.min(cropH - 1, sy0 + 1);
+          final fy = sy - sy0;
+          final row0 = sy0 * cropW;
+          final row1 = sy1 * cropW;
+          final dstRow = (y + quietPad) * outW + quietPad;
+          for (var x = 0; x < innerW; x++) {
+            final sx = (x / factor).clamp(0.0, (cropW - 1).toDouble());
+            final sx0 = sx.floor();
+            final sx1 = math.min(cropW - 1, sx0 + 1);
+            final fx = sx - sx0;
+            final v00 = crop[row0 + sx0];
+            final v10 = crop[row0 + sx1];
+            final v01 = crop[row1 + sx0];
+            final v11 = crop[row1 + sx1];
+            final top = v00 + (v10 - v00) * fx;
+            final bot = v01 + (v11 - v01) * fx;
+            final v = (top + (bot - top) * fy).round().clamp(0, 255);
+            pixels[dstRow + x] = (0xFF << 24) | (v << 16) | (v << 8) | v;
+          }
         }
       }
       return RGBLuminanceSource(outW, outH, pixels);
     }
 
+    final warpedCrop = extractCrop(warped);
+    final normCrop = extractCrop(normalized);
+    final warpedSmooth = smooth3x3(warpedCrop);
+    final normSmooth = smooth3x3(normCrop);
+
     final hints = DecodeHints()..put(DecodeHintType.tryHarder);
     final reader = QRCodeReader();
 
     final attempts = [
-      (warped, true),
-      (normalized, true),
-      (normalized, false),
-      (warped, false),
+      (warpedCrop, scale, true),
+      (normCrop, scale, true),
+      (normCrop, scale, false),
+      (warpedCrop, 1, true),
+      (normSmooth, scale, true),
+      (normSmooth, scale, false),
+      (warpedSmooth, scale, true),
     ];
 
-    for (final (plane, useHybrid) in attempts) {
+    for (final (crop, factor, useHybrid) in attempts) {
       try {
-        final source = buildSource(plane);
+        final source = buildSource(crop, factor);
         final binarizer = useHybrid
             ? HybridBinarizer(source)
             : GlobalHistogramBinarizer(source);
@@ -463,6 +539,95 @@ class VisionOmrEngine implements OmrEngine {
         // Tenta próxima estratégia de binarização/plano.
       }
     }
+
+    // Fallback final: warp homográfico direto em alta resolução apenas do QR
+    // (evita perder nitidez em cartões compactos/4-por-A4 sem alterar warpPxPerMm do OMR).
+    const hiSize = 220;
+    final rx0 = (qrRegion.x - expandX) * (warpW - 1);
+    final ry0 = (qrRegion.y - expandY) * (warpH - 1);
+    final rx1 = (qrRegion.x + qrRegion.w + expandX) * (warpW - 1);
+    final ry1 = (qrRegion.y + qrRegion.h + expandY) * (warpH - 1);
+    final spanX = rx1 - rx0;
+    final spanY = ry1 - ry0;
+    if (spanX > 4.0 && spanY > 4.0 && srcW >= 2 && srcH >= 2) {
+      final hiCrop = Uint8List(hiSize * hiSize);
+      for (var oy = 0; oy < hiSize; oy++) {
+        final cy = ry0 + (oy / (hiSize - 1)) * spanY;
+        final dstRow = oy * hiSize;
+        for (var ox = 0; ox < hiSize; ox++) {
+          final cx = rx0 + (ox / (hiSize - 1)) * spanX;
+          final p = _projectPoint(hDstToSrc, cx, cy);
+          final sx0 = p.x.floor().clamp(0, srcW - 2);
+          final sy0 = p.y.floor().clamp(0, srcH - 2);
+          final fx = (p.x - sx0).clamp(0.0, 1.0);
+          final fy = (p.y - sy0).clamp(0.0, 1.0);
+          final i00 = sy0 * srcW + sx0;
+          final v00 = srcGray[i00];
+          final v10 = srcGray[i00 + 1];
+          final v01 = srcGray[i00 + srcW];
+          final v11 = srcGray[i00 + srcW + 1];
+          final top = v00 + (v10 - v00) * fx;
+          final bot = v01 + (v11 - v01) * fx;
+          hiCrop[dstRow + ox] = (top + (bot - top) * fy).round().clamp(0, 255);
+        }
+      }
+
+      final hiSmooth = Uint8List(hiSize * hiSize);
+      for (var y = 0; y < hiSize; y++) {
+        final ym = math.max(0, y - 1);
+        final yp = math.min(hiSize - 1, y + 1);
+        for (var x = 0; x < hiSize; x++) {
+          final xm = math.max(0, x - 1);
+          final xp = math.min(hiSize - 1, x + 1);
+          final c = hiCrop[y * hiSize + x];
+          final cross = hiCrop[ym * hiSize + x] +
+              hiCrop[yp * hiSize + x] +
+              hiCrop[y * hiSize + xm] +
+              hiCrop[y * hiSize + xp];
+          final diag = hiCrop[ym * hiSize + xm] +
+              hiCrop[ym * hiSize + xp] +
+              hiCrop[yp * hiSize + xm] +
+              hiCrop[yp * hiSize + xp];
+          hiSmooth[y * hiSize + x] =
+              ((c * 4 + cross + diag) / 12.0).round().clamp(0, 255);
+        }
+      }
+
+      RGBLuminanceSource buildHiSource(Uint8List grid) {
+        const outSide = hiSize + quietPad * 2;
+        final pixels = Int32List(outSide * outSide);
+        pixels.fillRange(0, pixels.length, 0xFFFFFFFF);
+        for (var y = 0; y < hiSize; y++) {
+          final srcRow = y * hiSize;
+          final dstRow = (y + quietPad) * outSide + quietPad;
+          for (var x = 0; x < hiSize; x++) {
+            final v = grid[srcRow + x];
+            pixels[dstRow + x] = (0xFF << 24) | (v << 16) | (v << 8) | v;
+          }
+        }
+        return RGBLuminanceSource(outSide, outSide, pixels);
+      }
+
+      for (final (grid, useHybrid) in [
+        (hiCrop, true),
+        (hiCrop, false),
+        (hiSmooth, true),
+        (hiSmooth, false),
+      ]) {
+        try {
+          final source = buildHiSource(grid);
+          final binarizer = useHybrid
+              ? HybridBinarizer(source)
+              : GlobalHistogramBinarizer(source);
+          final result = reader.decode(BinaryBitmap(binarizer), hints: hints);
+          final parsed = QrPayloadCodec.tryDecode(result.text);
+          if (parsed != null) return parsed;
+        } catch (_) {
+          // Tenta próxima binarização do recorte em alta resolução.
+        }
+      }
+    }
+
     return null;
   }
 

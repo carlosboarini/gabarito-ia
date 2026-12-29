@@ -45,7 +45,7 @@ class SyntheticSheetRenderer {
     double toY(double mm) => (mm + outerPadMm) * effScale;
 
     // 4 marcadores ArUco oficiais DICT_4X4_50 (IDs 0..3).
-    final fSize = spec.fiducials.sizeMm;
+    final fSize = layout.effectiveFiducialSizeMm;
     final halfF = fSize / 2.0;
     _drawAruco(canvas, spec.fiducials.topLeftId, toX(layout.tlCenterX - halfF),
         toY(layout.tlCenterY - halfF), fSize * effScale);
@@ -303,7 +303,7 @@ class SyntheticSheetRenderer {
     );
     final qrImage = QrImage(qr);
     final count = qrImage.moduleCount;
-    const quietModules = 2;
+    const quietModules = 1;
     final boxSide = math.min(width, height);
     final modPx = boxSide / (count + quietModules * 2);
     final startX = left + (width - modPx * count) / 2.0;

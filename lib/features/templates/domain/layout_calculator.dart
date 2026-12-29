@@ -134,6 +134,7 @@ class LayoutCalculationResult {
     required this.suggestions,
     required this.computedLayout,
     required this.warnings,
+    required this.effectiveFiducialSizeMm,
   });
 
   final double pageWidthMm;
@@ -158,6 +159,9 @@ class LayoutCalculationResult {
   final ComputedLayout computedLayout;
   final List<String> warnings;
 
+  /// Tamanho efetivo (em mm) dos marcadores ArUco após clamp do modo compacto.
+  final double effectiveFiducialSizeMm;
+
   /// Centros dos 4 ArUco no sistema do cartão.
   double get tlCenterX => fiducialBox.x;
   double get tlCenterY => fiducialBox.y;
@@ -177,97 +181,47 @@ class LayoutCalculator {
   static const double canonicalPxPerMm = 10.0;
 
   static LayoutCalculationResult calculate(TemplateSpec spec) {
-    final pageW = spec.page.effectiveWidthMm;
-    final pageH = spec.page.effectiveHeightMm;
-    final margin = spec.page.outerMarginMm;
-    final gap = spec.page.cardsPerPage > 1 ? spec.page.cutGapMm : 0.0;
+    final isCompact = spec.page.isCompact;
+    final tight = isCompact || spec.page.tightFiducials;
+    final compact = isCompact || spec.header.compact || spec.page.cardsPerPage >= 2;
 
-    final int gridCols;
-    final int gridRows;
-    switch (spec.page.cardsPerPage) {
-      case 4:
-        gridCols = 2;
-        gridRows = 2;
-      case 2:
-        gridCols = spec.page.orientation == PageOrientation.landscape ? 2 : 1;
-        gridRows = spec.page.orientation == PageOrientation.landscape ? 1 : 2;
-      default:
-        gridCols = 1;
-        gridRows = 1;
-    }
-
-    final usablePageW = pageW - 2 * margin - (gridCols - 1) * gap;
-    final usablePageH = pageH - 2 * margin - (gridRows - 1) * gap;
-    final cardW = usablePageW / gridCols;
-    final cardH = usablePageH / gridRows;
-
-    final slots = <MmRect>[];
-    for (var r = 0; r < gridRows; r++) {
-      for (var c = 0; c < gridCols; c++) {
-        slots.add(
-          MmRect(
-            x: margin + c * (cardW + gap),
-            y: margin + r * (cardH + gap),
-            w: cardW,
-            h: cardH,
-          ),
-        );
-      }
-    }
-
-    // Fiduciais ArUco nas 4 extremidades com quiet zone preservada.
-    final fSize = spec.fiducials.sizeMm;
-    final fQuiet = spec.fiducials.quietZoneMm;
+    // 1. Métricas de fiduciais ArUco, QR, cabeçalho e bolhas.
+    final fSize = isCompact
+        ? math.min(spec.fiducials.sizeMm, 7.0)
+        : spec.fiducials.sizeMm;
+    final fQuiet = isCompact
+        ? math.max(1.8, math.min(spec.fiducials.quietZoneMm, 2.2))
+        : spec.fiducials.quietZoneMm;
     final fInset = fQuiet + fSize / 2.0;
 
-    final fiducialBox = MmRect(
-      x: fInset,
-      y: fInset,
-      w: math.max(40.0, cardW - 2 * fInset),
-      h: math.max(40.0, cardH - 2 * fInset),
-    );
+    final innerPadX = fSize / 2.0 + (tight ? 1.8 : math.max(2.0, fQuiet * 0.8));
+    final innerPadY = fSize / 2.0 + (tight ? 1.8 : math.max(2.0, fQuiet * 0.8));
 
-    // Área útil interna dentro dos 4 fiduciais.
-    final innerPadX = fSize / 2.0 + math.max(2.0, fQuiet * 0.8);
-    final innerPadY = fSize / 2.0 + math.max(2.0, fQuiet * 0.8);
-    final innerLeft = fiducialBox.x + innerPadX;
-    final innerRight = fiducialBox.right - innerPadX;
-    final innerTop = fiducialBox.y + innerPadY;
-    final innerBottom = fiducialBox.bottom - innerPadY;
-    final innerW = innerRight - innerLeft;
+    final qrSize = isCompact
+        ? math.max(14.0, math.min(spec.qr.sizeMm, 15.5))
+        : math.min(spec.qr.sizeMm, spec.page.cardsPerPage == 4 ? 15.0 : 22.0);
+    final qrQuiet = isCompact
+        ? math.min(spec.qr.quietZoneMm, 1.5)
+        : spec.qr.quietZoneMm;
 
-    // QR Code posicionado no canto superior direito ou esquerdo dentro do miolo.
-    final qrSize = math.min(spec.qr.sizeMm, spec.page.cardsPerPage == 4 ? 15.0 : 22.0);
-    final qrQuiet = spec.qr.quietZoneMm;
-    final qrLeft = spec.qr.position == 'topLeft'
-        ? innerLeft
-        : innerRight - qrSize;
-    final qrRect = MmRect(x: qrLeft, y: innerTop, w: qrSize, h: qrSize);
-
-    // Cabeçalho ao lado do QR Code.
-    final compact = spec.header.compact || spec.page.cardsPerPage >= 2;
-    final minHeaderH = spec.page.cardsPerPage == 4
-        ? 13.0
-        : (spec.page.cardsPerPage == 2 ? 17.5 : 22.0);
+    final hasHeaderText = spec.header.showSchoolName || spec.header.showTitle;
+    final minHeaderH = isCompact
+        ? (hasHeaderText ? 12.0 : qrSize)
+        : (spec.page.cardsPerPage == 4
+            ? 13.0
+            : (spec.page.cardsPerPage == 2 ? 17.5 : 22.0));
     final extraFieldH = compact
         ? 0.0
         : (spec.header.fields.length >= 4
             ? 6.0
             : (spec.header.fields.length >= 2 ? 3.5 : 0.0));
     final instrH = spec.header.showInstructions ? (compact ? 3.2 : 5.5) : 0.0;
-    final headerH = math.max(qrSize + qrQuiet * 0.5, minHeaderH + extraFieldH + instrH);
+    final headerH = math.max(
+      qrSize + (isCompact ? 0.6 : qrQuiet * 0.5),
+      minHeaderH + extraFieldH + instrH,
+    );
+    final bodyGap = isCompact ? 1.5 : (compact ? 2.2 : 3.8);
 
-    final headerX = spec.qr.position == 'topLeft'
-        ? qrRect.right + qrQuiet + 2.0
-        : innerLeft;
-    final headerW = math.max(20.0, innerW - qrSize - qrQuiet - 2.0);
-    final headerRect = MmRect(x: headerX, y: innerTop, w: headerW, h: headerH);
-
-    final bodyTop = innerTop + headerH + (compact ? 2.2 : 3.8);
-    final bodyBottom = innerBottom;
-    final bodyAvailableH = math.max(10.0, bodyBottom - bodyTop);
-
-    // Bloco opcional de bolhas de nº de chamada.
     final bubbleD = spec.bubbleStyle.diameterMm;
     final bubbleR = bubbleD / 2.0;
     final hGap = spec.bubbleStyle.minHorizontalGapMm;
@@ -275,26 +229,211 @@ class LayoutCalculator {
     final isOval = spec.bubbleStyle.shape == BubbleShape.oval;
     final bubbleDrawW = isOval ? bubbleD * 1.2 : bubbleD;
 
+    final warnings = <String>[];
+
+    // 2. Dimensões exatas do bloco de matrícula (roll_bubbles).
+    var rollW = 0.0;
+    var rollH = 0.0;
+    var rollHeaderH = 0.0;
+    var rollColPitch = 0.0;
+    var rollRowPitch = 0.0;
+    final rollGap = compact ? 2.2 : 3.5;
+    final hasRoll = spec.studentId.mode == StudentIdMode.rollBubbles;
+    final rollDigits = (spec.studentId.rollDigits ?? 2).clamp(1, 6);
+
+    if (hasRoll) {
+      rollColPitch = bubbleDrawW + math.max(0.8, hGap * 0.75);
+      rollRowPitch = bubbleD + math.max(0.8, vGap * 0.75);
+      rollW = rollDigits * rollColPitch + 6.5;
+      rollHeaderH = compact ? 5.5 : 7.5;
+      rollH = rollHeaderH + 10 * rollRowPitch + 2.0;
+
+      if (spec.page.cardsPerPage == 4 && !isCompact) {
+        warnings.add('Modo pré-identificado (QR) economiza espaço em 4 por A4.');
+      }
+    }
+
+    // 3. Dimensões exatas das seções objetivas e discursivas.
+    final objectiveSections =
+        spec.sections.where((s) => s.isObjective).toList();
+    final discursiveSections =
+        spec.sections.where((s) => s.type == SectionType.discursiveScore).toList();
+
+    final colGapMm = isCompact ? 2.2 : (spec.page.cardsPerPage == 4 ? 2.5 : 3.2);
+    final labelAreaW = isCompact ? 4.8 : (spec.page.cardsPerPage == 4 ? 5.2 : 5.6);
+    final rowPitch = bubbleD + vGap;
+    final optPitch = bubbleDrawW + hGap;
+    final sectionTitleH = compact ? 4.8 : 5.8;
+    final optionHeaderH =
+        spec.bubbleStyle.labelPlacement == BubbleLabelPlacement.columnHeader
+            ? (compact ? 3.5 : 4.2)
+            : 0.0;
+
+    final totalObjCols = objectiveSections.fold<int>(
+      0,
+      (sum, s) => sum + s.columns.clamp(1, 4),
+    );
+    final safeTotalCols = math.max(1, totalObjCols);
+
+    var exactObjW = 0.0;
+    var maxObjH = 0.0;
+    final secNeededColWidths = <String, double>{};
+    for (final section in objectiveSections) {
+      final secCols = section.columns.clamp(1, 4);
+      final qCount = section.questionCount ?? 0;
+      final options = section.options ?? const ['A', 'B', 'C', 'D', 'E'];
+      final perCol = (qCount / secCols).ceil();
+      final neededColW = labelAreaW + options.length * optPitch - hGap + 1.0;
+      final neededColH = sectionTitleH + optionHeaderH + perCol * rowPitch;
+      secNeededColWidths[section.id] = neededColW;
+      exactObjW += secCols * neededColW;
+      maxObjH = math.max(maxObjH, neededColH);
+    }
+    if (objectiveSections.isNotEmpty) {
+      exactObjW += (safeTotalCols - 1) * colGapMm;
+    }
+
+    var discursiveTotalH = 0.0;
+    var maxDiscW = 0.0;
+    for (final sec in discursiveSections) {
+      final cfg = sec.discursiveConfig;
+      if (cfg == null) continue;
+      final intCount = cfg.integerMax - cfg.integerMin + 1;
+      final decCount = cfg.decimalValues.length;
+      final neededDiscW = 14.0 + math.max(intCount, decCount) * optPitch;
+      maxDiscW = math.max(maxDiscW, neededDiscW);
+      discursiveTotalH += (bubbleD + vGap) * 2 + 10.5;
+    }
+    if (discursiveSections.isNotEmpty) {
+      discursiveTotalH += 2.0;
+    }
+
+    final minHeaderInnerW = qrSize + qrQuiet + (hasHeaderText ? 20.0 : 4.0);
+    final contentGridW = math.max(exactObjW, maxDiscW);
+    final tightInnerW = math.max(
+      minHeaderInnerW,
+      (hasRoll ? rollW + rollGap : 0.0) + contentGridW,
+    );
+    final mainBodyH = math.max(rollH, maxObjH);
+    final tightInnerH = headerH + bodyGap + mainBodyH + discursiveTotalH;
+
+    // 4. Dimensionamento de página, cartões e caixa de fiduciais ArUco.
+    late final double pageW;
+    late final double pageH;
+    late final double cardW;
+    late final double cardH;
+    late final List<MmRect> slots;
+    late final MmRect fiducialBox;
+    var maxOverflowMm = 0.0;
+
+    if (isCompact) {
+      final fidW = math.max(46.0, tightInnerW + 2 * innerPadX);
+      final fidH = math.max(40.0, tightInnerH + 2 * innerPadY);
+      cardW = fidW + 2 * fInset;
+      cardH = fidH + 2 * fInset;
+      pageW = cardW;
+      pageH = cardH;
+      slots = [MmRect(x: 0, y: 0, w: cardW, h: cardH)];
+      fiducialBox = MmRect(x: fInset, y: fInset, w: fidW, h: fidH);
+      if (cardW > 205.0) {
+        maxOverflowMm = math.max(maxOverflowMm, cardW - 205.0);
+      }
+      if (cardH > 290.0) {
+        maxOverflowMm = math.max(maxOverflowMm, cardH - 290.0);
+      }
+    } else {
+      pageW = spec.page.effectiveWidthMm;
+      pageH = spec.page.effectiveHeightMm;
+      final margin = spec.page.outerMarginMm;
+      final gap = spec.page.cardsPerPage > 1 ? spec.page.cutGapMm : 0.0;
+
+      final int gridCols;
+      final int gridRows;
+      switch (spec.page.cardsPerPage) {
+        case 4:
+          gridCols = 2;
+          gridRows = 2;
+        case 2:
+          gridCols = spec.page.orientation == PageOrientation.landscape ? 2 : 1;
+          gridRows = spec.page.orientation == PageOrientation.landscape ? 1 : 2;
+        default:
+          gridCols = 1;
+          gridRows = 1;
+      }
+
+      final usablePageW = pageW - 2 * margin - (gridCols - 1) * gap;
+      final usablePageH = pageH - 2 * margin - (gridRows - 1) * gap;
+      cardW = usablePageW / gridCols;
+      cardH = usablePageH / gridRows;
+
+      slots = [
+        for (var r = 0; r < gridRows; r++)
+          for (var c = 0; c < gridCols; c++)
+            MmRect(
+              x: margin + c * (cardW + gap),
+              y: margin + r * (cardH + gap),
+              w: cardW,
+              h: cardH,
+            ),
+      ];
+
+      final maxFidW = math.max(40.0, cardW - 2 * fInset);
+      final maxFidH = math.max(40.0, cardH - 2 * fInset);
+      final maxInnerW = maxFidW - 2 * innerPadX;
+      final maxInnerH = maxFidH - 2 * innerPadY;
+
+      if (tightInnerW > maxInnerW) {
+        maxOverflowMm = math.max(maxOverflowMm, tightInnerW - maxInnerW);
+      }
+      if (tightInnerH > maxInnerH) {
+        maxOverflowMm = math.max(maxOverflowMm, tightInnerH - maxInnerH);
+      }
+
+      if (spec.page.tightFiducials) {
+        final fidW = math.max(46.0, math.min(maxFidW, tightInnerW + 2 * innerPadX));
+        final fidH = math.max(40.0, math.min(maxFidH, tightInnerH + 2 * innerPadY));
+        fiducialBox = MmRect(
+          x: (cardW - fidW) / 2.0,
+          y: fInset,
+          w: fidW,
+          h: fidH,
+        );
+      } else {
+        fiducialBox = MmRect(x: fInset, y: fInset, w: maxFidW, h: maxFidH);
+      }
+    }
+
+    // Área útil interna dentro dos 4 fiduciais.
+    final innerLeft = fiducialBox.x + innerPadX;
+    final innerRight = fiducialBox.right - innerPadX;
+    final innerTop = fiducialBox.y + innerPadY;
+    final innerBottom = fiducialBox.bottom - innerPadY;
+    final innerW = innerRight - innerLeft;
+
+    // QR Code posicionado no canto superior direito ou esquerdo dentro do miolo.
+    final qrLeft = spec.qr.position == 'topLeft'
+        ? innerLeft
+        : innerRight - qrSize;
+    final qrRect = MmRect(x: qrLeft, y: innerTop, w: qrSize, h: qrSize);
+
+    // Cabeçalho ao lado do QR Code.
+    final headerX = spec.qr.position == 'topLeft'
+        ? qrRect.right + qrQuiet + 2.0
+        : innerLeft;
+    final headerW = math.max(12.0, innerW - qrSize - qrQuiet - 2.0);
+    final headerRect = MmRect(x: headerX, y: innerTop, w: headerW, h: headerH);
+
+    final bodyTop = innerTop + headerH + bodyGap;
+    final bodyBottom = innerBottom;
+    final bodyAvailableH = math.max(10.0, bodyBottom - bodyTop);
+
+    // Bloco opcional de bolhas de nº de chamada.
     var gridLeft = innerLeft;
     final gridRight = innerRight;
     MmRect? rollRect;
     final rollColumns = <PlacedRollColumn>[];
-    var maxOverflowMm = 0.0;
-    final warnings = <String>[];
 
-    if (spec.studentId.mode == StudentIdMode.rollBubbles) {
-      final digits = (spec.studentId.rollDigits ?? 2).clamp(1, 6);
-      final colPitch = bubbleDrawW + math.max(0.8, hGap * 0.75);
-      final rowPitch = bubbleD + math.max(0.8, vGap * 0.75);
-      final rollW = digits * colPitch + 6.5;
-      final rollHeaderH = compact ? 5.5 : 7.5;
-      final rollH = rollHeaderH + 10 * rowPitch + 2.0;
-
-      if (spec.page.cardsPerPage == 4) {
-        // Em 4/A4, matrícula lateral ocupa boa parte da largura.
-        warnings.add('Modo pré-identificado (QR) economiza espaço em 4 por A4.');
-      }
-
+    if (hasRoll) {
       if (rollH > bodyAvailableH) {
         maxOverflowMm = math.max(maxOverflowMm, rollH - bodyAvailableH);
       }
@@ -306,11 +445,11 @@ class LayoutCalculator {
         h: math.min(rollH, bodyAvailableH),
       );
 
-      for (var d = 0; d < digits; d++) {
-        final colX = rollRect.x + 5.0 + d * colPitch + bubbleDrawW / 2.0;
+      for (var d = 0; d < rollDigits; d++) {
+        final colX = rollRect.x + 5.0 + d * rollColPitch + bubbleDrawW / 2.0;
         final bubbles = <PlacedBubble>[];
         for (var val = 0; val <= 9; val++) {
-          final cy = rollRect.y + rollHeaderH + val * rowPitch + bubbleR;
+          final cy = rollRect.y + rollHeaderH + val * rollRowPitch + bubbleR;
           bubbles.add(
             PlacedBubble(
               value: val.toString(),
@@ -323,55 +462,25 @@ class LayoutCalculator {
         rollColumns.add(PlacedRollColumn(digitIndex: d, bubbles: bubbles));
       }
 
-      gridLeft = rollRect.right + (compact ? 2.5 : 3.5);
+      gridLeft = rollRect.right + rollGap;
     }
 
     final gridW = gridRight - gridLeft;
-    if (gridW < 28.0) {
-      maxOverflowMm = math.max(maxOverflowMm, 28.0 - gridW);
-    }
-
-    // Distribui as seções em fluxo vertical/colunar dentro de [gridLeft..gridRight].
-    final sectionHeaders = <PlacedSectionHeader>[];
-    final questionRows = <PlacedQuestionRow>[];
-    final discursiveBlocks = <PlacedDiscursiveBlock>[];
-
-    final objectiveSections =
-        spec.sections.where((s) => s.isObjective).toList();
-    final discursiveSections =
-        spec.sections.where((s) => s.type == SectionType.discursiveScore).toList();
-
-    // Reserva espaço inferior para blocos de nota discursiva.
-    var discursiveTotalH = 0.0;
-    if (discursiveSections.isNotEmpty) {
-      for (final _ in discursiveSections) {
-        discursiveTotalH += (bubbleD + vGap) * 2 + 10.5;
-      }
-      discursiveTotalH += 2.0;
+    if (gridW < 24.0) {
+      maxOverflowMm = math.max(maxOverflowMm, 24.0 - gridW);
     }
 
     final qAreaBottom = bodyBottom - discursiveTotalH;
     final qAreaH = math.max(10.0, qAreaBottom - bodyTop);
 
-    // Calcula número total de colunas visuais das seções objetivas.
-    final totalObjCols = objectiveSections.fold<int>(
-      0,
-      (sum, s) => sum + s.columns.clamp(1, 4),
-    );
-    final safeTotalCols = math.max(1, totalObjCols);
-    final colGapMm = spec.page.cardsPerPage == 4 ? 2.5 : 3.2;
-    final colW = (gridW - (safeTotalCols - 1) * colGapMm) / safeTotalCols;
+    final sectionHeaders = <PlacedSectionHeader>[];
+    final questionRows = <PlacedQuestionRow>[];
+    final discursiveBlocks = <PlacedDiscursiveBlock>[];
 
-    final rowPitch = bubbleD + vGap;
-    final optPitch = bubbleDrawW + hGap;
-    final sectionTitleH = compact ? 4.8 : 5.8;
-    final optionHeaderH =
-        spec.bubbleStyle.labelPlacement == BubbleLabelPlacement.columnHeader
-            ? (compact ? 3.5 : 4.2)
-            : 0.0;
-    final labelAreaW = spec.page.cardsPerPage == 4 ? 5.2 : 5.6;
-
-    var currentColIndex = 0;
+    final uniformColW = (gridW - (safeTotalCols - 1) * colGapMm) / safeTotalCols;
+    final packExactCols = tight && exactObjW <= gridW + 0.05;
+    var cursorX = gridLeft;
+    var maxObjBottom = bodyTop;
 
     for (final section in objectiveSections) {
       final secCols = section.columns.clamp(1, 4);
@@ -379,21 +488,20 @@ class LayoutCalculator {
       final startQ = section.startQuestionNumber ?? 1;
       final options = section.options ?? const ['A', 'B', 'C', 'D', 'E'];
       final perCol = (qCount / secCols).ceil();
+      final neededColW = secNeededColWidths[section.id]!;
+      final colW = packExactCols ? neededColW : uniformColW;
 
-      // Checa largura mínima necessária para as bolhas da seção nesta coluna.
-      final neededColW = labelAreaW + options.length * optPitch - hGap + 1.0;
-      if (neededColW > colW) {
+      if (!packExactCols && neededColW > colW) {
         maxOverflowMm = math.max(maxOverflowMm, neededColW - colW);
       }
 
-      // Checa altura necessária para a coluna mais cheia da seção.
       final neededColH = sectionTitleH + optionHeaderH + perCol * rowPitch;
       if (neededColH > qAreaH) {
         maxOverflowMm = math.max(maxOverflowMm, neededColH - qAreaH);
       }
 
       for (var c = 0; c < secCols; c++) {
-        final colX = gridLeft + (currentColIndex + c) * (colW + colGapMm);
+        final colX = cursorX;
         final firstOptCenter = colX + labelAreaW + bubbleDrawW / 2.0;
         final optCenters = [
           for (var o = 0; o < options.length; o++)
@@ -419,7 +527,9 @@ class LayoutCalculator {
         for (var i = qStartIdx; i < qEndIdx; i++) {
           final rowInCol = i - qStartIdx;
           final qNum = startQ + i;
-          final cy = bodyTop + sectionTitleH + optionHeaderH + rowInCol * rowPitch + bubbleR;
+          final cy =
+              bodyTop + sectionTitleH + optionHeaderH + rowInCol * rowPitch + bubbleR;
+          maxObjBottom = math.max(maxObjBottom, cy + bubbleR);
 
           final bubbles = <PlacedBubble>[];
           for (var o = 0; o < options.length; o++) {
@@ -443,13 +553,20 @@ class LayoutCalculator {
             ),
           );
         }
-      }
 
-      currentColIndex += secCols;
+        cursorX += colW + colGapMm;
+      }
     }
 
-    // Posiciona blocos de nota discursiva na faixa inferior reservada.
-    var discCursorY = qAreaBottom + 2.0;
+    // Posiciona blocos de nota discursiva logo abaixo das questões/matrícula no modo tight.
+    final contentBottomY = math.max(
+      maxObjBottom,
+      hasRoll ? bodyTop + rollH : bodyTop,
+    );
+    var discCursorY = tight
+        ? math.min(qAreaBottom, contentBottomY) + 2.0
+        : qAreaBottom + 2.0;
+
     for (final sec in discursiveSections) {
       final cfg = sec.discursiveConfig;
       if (cfg == null) continue;
@@ -580,6 +697,7 @@ class LayoutCalculator {
       suggestions: suggestions,
       computedLayout: computed,
       warnings: warnings,
+      effectiveFiducialSizeMm: fSize,
     );
   }
 

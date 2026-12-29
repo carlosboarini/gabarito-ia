@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "1.0",
+  "templateId": "preset_10q_compact_recorte",
+  "templateVersion": 1,
+  "name": "Recorte compacto 10q (colar na prova)",
+  "description": "Bloco compacto sem formato A4 com marcadores ArUco colados às bolhas, pronto para printar ou colar em um canto da prova.",
+  "locale": "pt-BR",
+  "isPreset": true,
+  "paperSets": ["A"],
+  "page": {
+    "format": "COMPACT",
+    "widthMm": 80.0,
+    "heightMm": 68.0,
+    "orientation": "portrait",
+    "cardsPerPage": 1,
+    "outerMarginMm": 0.0,
+    "cutGapMm": 0.0,
+    "cutLine": false,
+    "tightFiducials": true
+  },
+  "fiducials": {
+    "dictionary": "DICT_4X4_50",
+    "markerIds": {
+      "topLeft": 0,
+      "topRight": 1,
+      "bottomRight": 2,
+      "bottomLeft": 3
+    },
+    "sizeMm": 6.5,
+    "quietZoneMm": 2.0
+  },
+  "qr": {
+    "enabled": true,
+    "errorCorrection": "M",
+    "payloadFormat": "v1|<examId8>|<tplHash6>|<paperSet>|<studentRef>",
+    "sizeMm": 14.5,
+    "position": "topRight",
+    "quietZoneMm": 1.5
+  },
+  "header": {
+    "showLogo": false,
+    "showSchoolName": false,
+    "showTitle": true,
+    "showSubject": false,
+    "showDate": false,
+    "showMaxScore": false,
+    "showInstructions": false,
+    "instructionsText": "",
+    "compact": true,
+    "fields": ["studentName"]
+  },
+  "studentId": {
+    "mode": "manual_on_scan",
+    "label": "Aluno",
+    "rollDigits": 2,
+    "showNameOnPreprinted": false,
+    "showClassOnPreprinted": false,
+    "allowPaperSetBubble": false
+  },
+  "bubbleStyle": {
+    "sizePreset": "P",
+    "diameterMm": 3.4,
+    "shape": "circle",
+    "labelPlacement": "columnHeader",
+    "strokeWidthMm": 0.25,
+    "minHorizontalGapMm": 1.2,
+    "minVerticalGapMm": 1.0,
+    "sampleInnerRatio": 0.72
+  },
+  "sections": [
+    {
+      "id": "sec_obj",
+      "title": "Gabarito",
+      "type": "mcq",
+      "startQuestionNumber": 1,
+      "questionCount": 10,
+      "options": ["A", "B", "C", "D", "E"],
+      "columns": 2,
+      "breakBeforeSection": false,
+      "weightCorrect": 1.0,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    }
+  ],
+  "gradingDefaults": {
+    "defaultWeightCorrect": 1.0,
+    "defaultWeightWrong": 0.0,
+    "defaultWeightBlank": 0.0,
+    "allowNegativeFinalScore": false,
+    "roundingDecimals": 1,
+    "maxScoreOverride": 10.0
+  }
+}
