@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1.0",
+  "templateId": "preset_45q_1up_enem",
+  "templateVersion": 1,
+  "name": "Simulado 45q estilo ENEM (1 por A4)",
+  "description": "Folha A4 inteira em 3 colunas com 2 disciplinas, suporte a cadernos A e B e matrícula de 4 dígitos.",
+  "locale": "pt-BR",
+  "isPreset": true,
+  "paperSets": ["A", "B"],
+  "page": {
+    "format": "A4",
+    "widthMm": 210.0,
+    "heightMm": 297.0,
+    "orientation": "portrait",
+    "cardsPerPage": 1,
+    "outerMarginMm": 10.0,
+    "cutGapMm": 6.0,
+    "cutLine": false
+  },
+  "fiducials": {
+    "dictionary": "DICT_4X4_50",
+    "markerIds": {
+      "topLeft": 0,
+      "topRight": 1,
+      "bottomRight": 2,
+      "bottomLeft": 3
+    },
+    "sizeMm": 10.0,
+    "quietZoneMm": 3.0
+  },
+  "qr": {
+    "enabled": true,
+    "errorCorrection": "M",
+    "payloadFormat": "v1|<examId8>|<tplHash6>|<paperSet>|<studentRef>",
+    "sizeMm": 20.0,
+    "position": "topRight",
+    "quietZoneMm": 2.5
+  },
+  "header": {
+    "showLogo": true,
+    "showSchoolName": true,
+    "showTitle": true,
+    "showSubject": true,
+    "showDate": true,
+    "showMaxScore": true,
+    "showInstructions": true,
+    "instructionsText": "Preencha totalmente as bolhas com caneta esferográfica de tinta preta. Marque apenas uma alternativa por questão. Rasuras anulam a questão.",
+    "compact": false,
+    "fields": ["studentName", "className", "rollNumber", "date", "signature"]
+  },
+  "studentId": {
+    "mode": "roll_bubbles",
+    "rollDigits": 4,
+    "label": "Matrícula",
+    "showNameOnPreprinted": false,
+    "showClassOnPreprinted": false,
+    "allowPaperSetBubble": true
+  },
+  "bubbleStyle": {
+    "sizePreset": "G",
+    "diameterMm": 5.0,
+    "shape": "circle",
+    "labelPlacement": "column_header",
+    "strokeWidthMm": 0.28,
+    "minHorizontalGapMm": 1.6,
+    "minVerticalGapMm": 1.4,
+    "sampleInnerRatio": 0.72
+  },
+  "sections": [
+    {
+      "id": "sec_linguagens",
+      "title": "Linguagens e Códigos",
+      "subject": "Linguagens",
+      "type": "mcq",
+      "startQuestionNumber": 1,
+      "questionCount": 25,
+      "options": ["A", "B", "C", "D", "E"],
+      "columns": 2,
+      "breakBeforeSection": false,
+      "weightCorrect": 1.0,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    },
+    {
+      "id": "sec_red_obj",
+      "title": "Ciências Humanas",
+      "subject": "Humanas",
+      "type": "mcq",
+      "startQuestionNumber": 26,
+      "questionCount": 20,
+      "options": ["A", "B", "C", "D", "E"],
+      "columns": 1,
+      "breakBeforeSection": false,
+      "weightCorrect": 1.0,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    }
+  ],
+  "gradingDefaults": {
+    "defaultWeightCorrect": 1.0,
+    "defaultWeightWrong": 0.0,
+    "defaultWeightBlank": 0.0,
+    "allowNegativeFinalScore": false,
+    "roundingDecimals": 2,
+    "maxScoreOverride": null
+  }
+}

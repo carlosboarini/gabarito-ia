@@ -1,0 +1,48 @@
+name: gabarito_ia
+description: "App mobile offline-first para criação flexível de gabaritos, leitura OMR e integração com Google Sheets."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+  google_fonts: ^6.2.1
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  shared_preferences: ^2.3.5
+  crypto: ^3.0.6
+  intl: ^0.20.2
+  image: ^4.5.4
+  http: ^1.3.0
+  camera: ^0.11.0+2
+  image_picker: ^1.1.2
+  google_sign_in: ^6.2.2
+  sqlite3: ^2.4.7
+  sqlite3_flutter_libs: ^0.5.32
+  path_provider: ^2.1.5
+  path: ^1.9.1
+  archive: ^4.0.0
+  web: ^1.1.0
+  qr: ^3.0.2
+  zxing2: ^0.2.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - schemas/examples/preset_10q_4up_preprinted.json
+    - schemas/examples/preset_20q_2up_misto_discursiva.json
+    - schemas/examples/preset_45q_1up_enem.json

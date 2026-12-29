@@ -1,0 +1,569 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gabaritoia.app/schemas/template_spec.v1.schema.json",
+  "title": "TemplateSpec v1",
+  "description": "Contrato declarativo único do Gabarito IA que alimenta o preview na tela, o gerador de PDF vetorial e o motor OMR (OpenCV).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "templateId",
+    "templateVersion",
+    "name",
+    "page",
+    "fiducials",
+    "qr",
+    "header",
+    "studentId",
+    "bubbleStyle",
+    "sections",
+    "gradingDefaults"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0",
+      "description": "Versão do contrato JSON Schema."
+    },
+    "templateId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$",
+      "description": "Identificador estável do modelo (slug)."
+    },
+    "templateVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Versão incremental do modelo; usada para gerar tplHash6 e garantir imutabilidade de provas antigas."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "locale": {
+      "type": "string",
+      "default": "pt-BR",
+      "enum": ["pt-BR", "en-US", "es-ES"]
+    },
+    "isPreset": {
+      "type": "boolean",
+      "default": false
+    },
+    "paperSets": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "default": ["A"],
+      "items": {
+        "type": "string",
+        "pattern": "^[A-F]$"
+      },
+      "description": "Versões de caderno suportadas (ex.: ['A'] ou ['A', 'B', 'C'])."
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "orientation", "cardsPerPage", "outerMarginMm", "cutLine"],
+      "properties": {
+        "format": {
+          "const": "A4"
+        },
+        "widthMm": {
+          "type": "number",
+          "const": 210.0,
+          "default": 210.0
+        },
+        "heightMm": {
+          "type": "number",
+          "const": 297.0,
+          "default": 297.0
+        },
+        "orientation": {
+          "type": "string",
+          "enum": ["portrait", "landscape"]
+        },
+        "cardsPerPage": {
+          "type": "integer",
+          "enum": [1, 2, 4]
+        },
+        "outerMarginMm": {
+          "type": "number",
+          "minimum": 5.0,
+          "maximum": 20.0
+        },
+        "cutGapMm": {
+          "type": "number",
+          "minimum": 2.0,
+          "maximum": 12.0,
+          "default": 6.0,
+          "description": "Espaço total entre dois cartões adjacentes (linha de corte no centro)."
+        },
+        "cutLine": {
+          "type": "boolean",
+          "description": "Desenha linha pontilhada de corte quando cardsPerPage > 1."
+        }
+      }
+    },
+    "fiducials": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dictionary", "markerIds", "sizeMm", "quietZoneMm"],
+      "properties": {
+        "dictionary": {
+          "const": "DICT_4X4_50"
+        },
+        "markerIds": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["topLeft", "topRight", "bottomRight", "bottomLeft"],
+          "properties": {
+            "topLeft": { "const": 0 },
+            "topRight": { "const": 1 },
+            "bottomRight": { "const": 2 },
+            "bottomLeft": { "const": 3 }
+          }
+        },
+        "sizeMm": {
+          "type": "number",
+          "minimum": 6.0,
+          "maximum": 14.0,
+          "description": "Lado do marcador ArUco em mm (mínimos recomendados: 7.0 para 4/A4, 8.5 para 2/A4, 10.0 para 1/A4)."
+        },
+        "quietZoneMm": {
+          "type": "number",
+          "minimum": 2.5,
+          "maximum": 8.0,
+          "description": "Margem branca obrigatória ao redor de cada marcador ArUco."
+        }
+      }
+    },
+    "qr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "errorCorrection", "payloadFormat", "sizeMm", "position"],
+      "properties": {
+        "enabled": {
+          "const": true
+        },
+        "errorCorrection": {
+          "type": "string",
+          "enum": ["L", "M", "Q", "H"],
+          "default": "M"
+        },
+        "payloadFormat": {
+          "const": "v1|<examId8>|<tplHash6>|<paperSet>|<studentRef>"
+        },
+        "sizeMm": {
+          "type": "number",
+          "minimum": 12.0,
+          "maximum": 28.0
+        },
+        "position": {
+          "type": "string",
+          "enum": ["topRight", "topLeft", "bottomRight"]
+        },
+        "quietZoneMm": {
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 5.0,
+          "default": 2.0
+        }
+      }
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "showLogo",
+        "showSchoolName",
+        "showTitle",
+        "showSubject",
+        "showDate",
+        "showMaxScore",
+        "showInstructions",
+        "fields"
+      ],
+      "properties": {
+        "showLogo": { "type": "boolean" },
+        "showSchoolName": { "type": "boolean" },
+        "showTitle": { "type": "boolean" },
+        "showSubject": { "type": "boolean" },
+        "showDate": { "type": "boolean" },
+        "showMaxScore": { "type": "boolean" },
+        "showInstructions": { "type": "boolean" },
+        "instructionsText": {
+          "type": "string",
+          "maxLength": 240,
+          "default": "Preencha completamente as bolhas com caneta azul ou preta. Não rasure."
+        },
+        "compact": {
+          "type": "boolean",
+          "default": false
+        },
+        "fields": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["studentName", "className", "rollNumber", "date", "signature", "score"]
+          }
+        }
+      }
+    },
+    "studentId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["qr_preprinted", "roll_bubbles", "manual_on_scan"]
+        },
+        "rollDigits": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "Obrigatório quando mode == 'roll_bubbles'."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40,
+          "default": "Nº de Chamada"
+        },
+        "showNameOnPreprinted": {
+          "type": "boolean",
+          "default": true
+        },
+        "showClassOnPreprinted": {
+          "type": "boolean",
+          "default": true
+        },
+        "allowPaperSetBubble": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "mode": { "const": "roll_bubbles" } },
+            "required": ["mode"]
+          },
+          "then": {
+            "required": ["rollDigits"]
+          }
+        }
+      ]
+    },
+    "bubbleStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sizePreset", "diameterMm", "shape", "labelPlacement", "strokeWidthMm", "sampleInnerRatio"],
+      "properties": {
+        "sizePreset": {
+          "type": "string",
+          "enum": ["P", "M", "G"]
+        },
+        "diameterMm": {
+          "type": "number",
+          "minimum": 3.0,
+          "maximum": 5.5
+        },
+        "shape": {
+          "type": "string",
+          "enum": ["circle", "oval"]
+        },
+        "labelPlacement": {
+          "type": "string",
+          "enum": ["inside", "column_header"]
+        },
+        "strokeWidthMm": {
+          "type": "number",
+          "minimum": 0.18,
+          "maximum": 0.45,
+          "default": 0.25
+        },
+        "minHorizontalGapMm": {
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 4.0,
+          "default": 1.4
+        },
+        "minVerticalGapMm": {
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 4.0,
+          "default": 1.2
+        },
+        "sampleInnerRatio": {
+          "type": "number",
+          "minimum": 0.55,
+          "maximum": 0.85,
+          "default": 0.72,
+          "description": "Fração radial interna amostrada pelo OpenCV para ignorar a borda preta impressa."
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/sectionSpec"
+      }
+    },
+    "gradingDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultWeightCorrect", "defaultWeightWrong", "defaultWeightBlank", "roundingDecimals"],
+      "properties": {
+        "defaultWeightCorrect": { "type": "number", "minimum": 0.0 },
+        "defaultWeightWrong": { "type": "number", "maximum": 0.0 },
+        "defaultWeightBlank": { "type": "number", "maximum": 0.0 },
+        "allowNegativeFinalScore": { "type": "boolean", "default": false },
+        "roundingDecimals": { "type": "integer", "enum": [0, 1, 2] },
+        "maxScoreOverride": {
+          "type": ["number", "null"],
+          "minimum": 0.1
+        }
+      }
+    },
+    "computedLayout": {
+      "$ref": "#/$defs/computedLayoutSpec",
+      "description": "Saída opcional calculada pelo LayoutCalculator em coordenadas normalizadas [0.0..1.0] relativas aos centros dos 4 marcadores ArUco."
+    }
+  },
+  "$defs": {
+    "sectionSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "type", "columns"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{1,31}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "type": {
+          "type": "string",
+          "enum": ["mcq", "true_false", "discursive_score"]
+        },
+        "startQuestionNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        },
+        "questionCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3
+          }
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "breakBeforeSection": {
+          "type": "boolean",
+          "default": false
+        },
+        "weightCorrect": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "weightWrong": {
+          "type": "number",
+          "maximum": 0.0
+        },
+        "weightBlank": {
+          "type": "number",
+          "maximum": 0.0
+        },
+        "discursiveConfig": {
+          "$ref": "#/$defs/discursiveConfigSpec"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "type": { "const": "mcq" } },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["startQuestionNumber", "questionCount", "options", "weightCorrect", "weightWrong"]
+          }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "true_false" } },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["startQuestionNumber", "questionCount", "options", "weightCorrect", "weightWrong"],
+            "properties": {
+              "options": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "type": { "const": "discursive_score" } },
+            "required": ["type"]
+          },
+          "then": {
+            "required": ["discursiveConfig"]
+          }
+        }
+      ]
+    },
+    "discursiveConfigSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["integerMin", "integerMax", "decimalValues", "filledBy"],
+      "properties": {
+        "integerMin": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "integerMax": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "decimalValues": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 0.9
+          }
+        },
+        "filledBy": {
+          "const": "teacher"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60,
+          "default": "Nota Discursiva (uso do professor)"
+        }
+      }
+    },
+    "normalizedRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "y": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "w": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 },
+        "h": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 }
+      }
+    },
+    "normalizedBubble": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "cx", "cy", "r"],
+      "properties": {
+        "value": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "cx": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "cy": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "r": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 0.1 }
+      }
+    },
+    "computedLayoutSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonicalPxPerMm", "fiducialBoxMm", "qrRegion", "bubbles"],
+      "properties": {
+        "canonicalPxPerMm": {
+          "type": "number",
+          "minimum": 6.0,
+          "maximum": 15.0
+        },
+        "fiducialBoxMm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height"],
+          "properties": {
+            "width": { "type": "number", "exclusiveMinimum": 40.0 },
+            "height": { "type": "number", "exclusiveMinimum": 40.0 }
+          }
+        },
+        "qrRegion": {
+          "$ref": "#/$defs/normalizedRect"
+        },
+        "rollDigits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["digitIndex", "bubbles"],
+            "properties": {
+              "digitIndex": { "type": "integer", "minimum": 0, "maximum": 5 },
+              "bubbles": {
+                "type": "array",
+                "minItems": 10,
+                "maxItems": 10,
+                "items": { "$ref": "#/$defs/normalizedBubble" }
+              }
+            }
+          }
+        },
+        "bubbles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sectionId", "kind", "bubbles"],
+            "properties": {
+              "sectionId": { "type": "string" },
+              "kind": {
+                "type": "string",
+                "enum": ["question", "discursive_integer", "discursive_decimal"]
+              },
+              "questionNumber": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bubbles": {
+                "type": "array",
+                "minItems": 2,
+                "items": { "$ref": "#/$defs/normalizedBubble" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

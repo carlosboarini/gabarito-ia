@@ -1,0 +1,5 @@
+# Copie este arquivo para android/key.properties (NÃO versione com senhas reais).
+storePassword=TROQUE_AQUI
+keyPassword=TROQUE_AQUI
+keyAlias=gabaritoia
+storeFile=../keystore/gabaritoia-release.jks

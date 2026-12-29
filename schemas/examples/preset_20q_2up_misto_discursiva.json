@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "1.0",
+  "templateId": "preset_20q_2up_misto_discursiva",
+  "templateVersion": 1,
+  "name": "Bimestral 20q Mista + Discursiva (2 por A4)",
+  "description": "Meia folha A4 com 15 questões A–E (peso 0,4), 5 questões V/F (peso 0,2) e bloco de nota discursiva (0,0 a 3,0) preenchido pelo professor.",
+  "locale": "pt-BR",
+  "isPreset": true,
+  "paperSets": ["A"],
+  "page": {
+    "format": "A4",
+    "widthMm": 210.0,
+    "heightMm": 297.0,
+    "orientation": "portrait",
+    "cardsPerPage": 2,
+    "outerMarginMm": 8.0,
+    "cutGapMm": 6.0,
+    "cutLine": true
+  },
+  "fiducials": {
+    "dictionary": "DICT_4X4_50",
+    "markerIds": {
+      "topLeft": 0,
+      "topRight": 1,
+      "bottomRight": 2,
+      "bottomLeft": 3
+    },
+    "sizeMm": 8.5,
+    "quietZoneMm": 2.8
+  },
+  "qr": {
+    "enabled": true,
+    "errorCorrection": "M",
+    "payloadFormat": "v1|<examId8>|<tplHash6>|<paperSet>|<studentRef>",
+    "sizeMm": 16.0,
+    "position": "topRight",
+    "quietZoneMm": 2.0
+  },
+  "header": {
+    "showLogo": true,
+    "showSchoolName": true,
+    "showTitle": true,
+    "showSubject": true,
+    "showDate": true,
+    "showMaxScore": true,
+    "showInstructions": true,
+    "instructionsText": "Preencha completamente as bolhas com caneta azul ou preta. Apenas uma resposta por questão. Não rasure.",
+    "compact": false,
+    "fields": ["studentName", "className", "rollNumber", "date", "signature"]
+  },
+  "studentId": {
+    "mode": "roll_bubbles",
+    "rollDigits": 2,
+    "label": "Nº de Chamada",
+    "showNameOnPreprinted": false,
+    "showClassOnPreprinted": false,
+    "allowPaperSetBubble": false
+  },
+  "bubbleStyle": {
+    "sizePreset": "M",
+    "diameterMm": 4.2,
+    "shape": "circle",
+    "labelPlacement": "inside",
+    "strokeWidthMm": 0.25,
+    "minHorizontalGapMm": 1.4,
+    "minVerticalGapMm": 1.2,
+    "sampleInnerRatio": 0.72
+  },
+  "sections": [
+    {
+      "id": "sec_obj",
+      "title": "Objetivas (A–E)",
+      "type": "mcq",
+      "startQuestionNumber": 1,
+      "questionCount": 15,
+      "options": ["A", "B", "C", "D", "E"],
+      "columns": 2,
+      "breakBeforeSection": false,
+      "weightCorrect": 0.4,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    },
+    {
+      "id": "sec_vf",
+      "title": "Verdadeiro ou Falso",
+      "type": "true_false",
+      "startQuestionNumber": 16,
+      "questionCount": 5,
+      "options": ["V", "F"],
+      "columns": 1,
+      "breakBeforeSection": false,
+      "weightCorrect": 0.2,
+      "weightWrong": 0.0,
+      "weightBlank": 0.0
+    },
+    {
+      "id": "sec_disc",
+      "title": "Nota Discursiva",
+      "type": "discursive_score",
+      "columns": 1,
+      "breakBeforeSection": false,
+      "discursiveConfig": {
+        "integerMin": 0,
+        "integerMax": 3,
+        "decimalValues": [0.0, 0.5],
+        "filledBy": "teacher",
+        "label": "Discursiva 0,0–3,0 (uso do professor)"
+      }
+    }
+  ],
+  "gradingDefaults": {
+    "defaultWeightCorrect": 0.4,
+    "defaultWeightWrong": 0.0,
+    "defaultWeightBlank": 0.0,
+    "allowNegativeFinalScore": false,
+    "roundingDecimals": 1,
+    "maxScoreOverride": 10.0
+  }
+}
